@@ -82,10 +82,10 @@ export function ForceRose({ v }: { v: AnalysisView }) {
   const step = niceStep(extent)
   const nR = Math.ceil(extent / step)
   const Rmax = nR * step
-  const S = 420
+  const S = 560
   const cx = S / 2
   const cy = S / 2
-  const Rpx = S / 2 - 58
+  const Rpx = S / 2 - 44
   const k = Rpx / Rmax
   // proa arriba, estribor a la derecha
   const X = (p: [number, number]) => cx + p[1] * k

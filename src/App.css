@@ -114,9 +114,10 @@ main { flex: 1; overflow-y: auto; min-height: 0; }
 .warn-pop .btn { align-self: flex-end; }
 
 /* roseta de fuerzas */
-.rose { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
-.rose svg { max-width: 440px; }
-.rose-legend { font-size: 12px; }
+.rose { display: flex; flex-direction: column; gap: 10px; }
+.rose svg { display: block; width: 100%; }
+.rose-legend { font-size: 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; align-items: start; }
+.rose-legend .hint { grid-column: 1 / -1; }
 .rose-group { margin-bottom: 8px; }
 .rose-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #627d98; margin-bottom: 2px; }
 .rose-row { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; padding: 1px 0; }
@@ -165,7 +166,7 @@ main { flex: 1; overflow-y: auto; min-height: 0; }
   .grid3 { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 1000px) {
-  .window.with-side, .main-top, .main-bottom, .rose, .grid2, .grid3, .cg-grid, .cg-views, .views-row { grid-template-columns: 1fr; }
+  .window.with-side, .main-top, .main-bottom, .rose-legend, .grid2, .grid3, .cg-grid, .cg-views, .views-row { grid-template-columns: 1fr; }
   .side { position: static; }
 }
 
