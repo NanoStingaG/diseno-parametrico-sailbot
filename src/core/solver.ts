@@ -7,7 +7,9 @@ import {
   hydroSide,
   leewayFor,
   michellTable,
+  amaWaveTables,
   resistance,
+  type AmaWaveTables,
   type MichellTable,
   type HullState,
   type SideForceModel,
@@ -100,6 +102,10 @@ export interface Context {
   phiGzMax: number
   uprightStates: HullState[]
   waves: MichellTable[]
+  /** Michell de los patines por inmersión */
+  amaWaves: AmaWaveTables
+  /** altura de la flotación sobre la quilla de cada patín [babor, estribor] en cada punto de la curva GZ */
+  amaDepth: { port: number[]; stbd: number[] }
   freeboard: number
   deckZMast: number
 }
@@ -120,6 +126,26 @@ export function hullStatesAt(curve: StabilitySummary['curve'], phiSigned: number
   // escora a babor: los patines intercambian su papel
   if (phiSigned < 0 && out.length === 3) return [out[0], out[2], out[1]]
   return out
+}
+
+/** Ángulos de ataque que se prueban al optimizar la vela: finos antes de la pérdida y gruesos después, hasta 90°. */
+export function alphaGrid(fast?: boolean): number[] {
+  const g: number[] = []
+  const s1 = fast ? 6 : 4
+  const s2 = fast ? 15 : 10
+  for (let a = 0; a <= 24 + 1e-9; a += s1) g.push(a)
+  for (let a = 30; a <= 90 + 1e-9; a += s2) g.push(a)
+  return g
+}
+
+/** Altura de la flotación sobre la quilla de cada patín [babor, estribor] a una escora (con signo, grados). */
+export function amaDepthsAt(ctx: Context, phiSigned: number): [number, number] {
+  const xs = ctx.curve.map((p) => p.phi)
+  const a = Math.abs(phiSigned)
+  const port = interp(xs, ctx.amaDepth.port, a)
+  const stbd = interp(xs, ctx.amaDepth.stbd, a)
+  // escora a babor: los patines intercambian su papel
+  return phiSigned < 0 ? [stbd, port] : [port, stbd]
 }
 
 /** Escora en la rama estable para un momento escorante M (N·m). */
@@ -171,7 +197,19 @@ export function buildContext(d: Design, fast = false): { ctx: Context; up: Retur
   const speeds: number[] = []
   for (let i = 1; i <= (fast ? 18 : 30); i++) speeds.push((i / (fast ? 18 : 30)) * 6)
   const wMain = michellTable(boat.main, wMid, d.env.rhoWater, speeds)
-  const wAma = michellTable(boat.amaStbd, waterAt(d.ama.x), d.env.rhoWater, speeds)
+  const amaWaves = amaWaveTables(boat.amaStbd, d.env.rhoWater, speeds, fast)
+  // flotación local de cada patín en su centro (plano del agua en ejes del barco: a·y + b·z = c)
+  const amaDepth = { port: [] as number[], stbd: [] as number[] }
+  for (const p of curve) {
+    const ph = p.phi * DEG
+    const th = p.theta * DEG
+    const a = -Math.sin(ph) * Math.cos(th)
+    const b = Math.cos(ph) * Math.cos(th)
+    const c = p.h + (d.ama.x - hs.xRef) * Math.sin(th)
+    const zw = (y: number) => (c - a * y) / b
+    amaDepth.port.push(zw(boat.amaPort.yc) - boat.amaPort.zBase)
+    amaDepth.stbd.push(zw(boat.amaStbd.yc) - boat.amaStbd.zBase)
+  }
   timings.michell = performance.now() - t
   const uprightStates = hullStatesAt(curve, 0)
   const ctx: Context = {
@@ -184,7 +222,9 @@ export function buildContext(d: Design, fast = false): { ctx: Context; up: Retur
     rmMax: stability.rmMax,
     phiGzMax: stability.phiGzMax,
     uprightStates,
-    waves: [wMain, wAma, wAma],
+    waves: [wMain],
+    amaWaves,
+    amaDepth,
     freeboard,
     deckZMast,
   }
@@ -240,7 +280,7 @@ export function solveAtSpeed(ctx: Context, V: number, mode: 'tail' | 'alpha', co
     tailMargin = eq.margin
   }
   const states = hullStatesAt(ctx.curve, phi / DEG)
-  const res = resistance(ctx.boat, V, states, ctx.uprightStates, ctx.waves, side.Di)
+  const res = resistance(ctx.boat, V, states, ctx.uprightStates, ctx.waves, side.Di, { tables: ctx.amaWaves, depths: amaDepthsAt(ctx, phi / DEG) })
   const drive = sailF.Fx + windage.Fx
   const aw = apparentWind(d.env, V, lambda, ctx.freeboard + d.sail.gap + 0.45 * d.sail.height)
   return {
@@ -320,23 +360,38 @@ export function analyze(input: Design, opts: { fast?: boolean; skipCurves?: bool
   let t = performance.now()
   let cond: Condition
   if (d.control.mode === 'optimize') {
-    // máximo V respetando escora máxima y sin pérdida
+    // Máxima velocidad respetando la escora máxima. El ángulo de ataque recorre de 0° a 90°: a rumbos
+    // abiertos (TWA > 70° aprox.) la vela puede empujar más en pérdida, como una placa que frena el viento.
     const obj = (a: number) => {
       const c = solveSpeed(ctx, 'alpha', a)
       let v = c.V
       const over = Math.abs(c.phi) / DEG - d.control.maxHeel
       if (over > 0) v -= over * 0.05
-      if (c.sail.anyStall) v -= 1 + 0.1 * c.sail.strips.filter((s) => s.stalled).length
       if (c.capsized) v -= 10
       return v
     }
-    const best = goldenMax(obj, 0, 25, 0.1)
-    cond = solveSpeed(ctx, 'alpha', best.x)
-    // ángulo de cola que da ese α
+    const grid = alphaGrid(opts.fast)
+    let bestA = grid[0]
+    let bestF = -Infinity
+    for (const a of grid) {
+      const f = obj(a)
+      if (f > bestF) {
+        bestF = f
+        bestA = a
+      }
+    }
+    const i = grid.indexOf(bestA)
+    const lo = grid[Math.max(0, i - 1)]
+    const hi = grid[Math.min(grid.length - 1, i + 1)]
+    const best = hi > lo ? goldenMax(obj, lo, hi, opts.fast ? 1 : 0.4) : { x: bestA, f: bestF }
+    const bx = best.f >= bestF ? best.x : bestA
+    cond = solveSpeed(ctx, 'alpha', bx)
+    // ángulo de cola que da ese α (si la cola puede equilibrar la vela a ese ángulo)
     const flow = apparentFlow(d.env, cond.V, cond.lambda, cond.phi, ctx.freeboard)
-    const fa = (tail: number) => ctx.sail.tailEquilibrium(flow, tail, cond.phi).alpha - best.x
-    const tail = brent(fa, -40, 40, 1e-3, 40)
-    cond.tail = tail
+    const fa = (tail: number) => ctx.sail.tailEquilibrium(flow, tail, cond.phi).alpha - bx
+    const f0 = fa(-40)
+    const f1 = fa(40)
+    cond.tail = f0 * f1 < 0 ? brent(fa, -40, 40, 1e-3, 40) : NaN
   } else if (d.control.mode === 'alpha') {
     cond = solveSpeed(ctx, 'alpha', d.control.alpha)
   } else {
@@ -352,7 +407,10 @@ export function analyze(input: Design, opts: { fast?: boolean; skipCurves?: bool
   const sailCurves: Analysis['sailCurves'] = []
   const tailCurve: Analysis['tailCurve'] = []
   if (!opts.skipCurves) {
-    for (let a = -4; a <= 24; a += 1) {
+    const alphas: number[] = []
+    for (let a = -4; a <= 30; a += 1) alphas.push(a)
+    for (let a = 35; a <= 90; a += 5) alphas.push(a)
+    for (const a of alphas) {
       const r = ctx.sail.evaluate(flow, a, Number.isFinite(cond.tail) ? cond.tail : d.tail.angle, cond.phi)
       const qS = r.qRef * ctx.sail.area
       sailCurves.push({

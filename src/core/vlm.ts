@@ -50,7 +50,7 @@ export interface Surface {
 const FAR = 1e4
 const CORE = 1e-9
 
-function segVel(px: number, py: number, pz: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) {
+export function segVel(px: number, py: number, pz: number, x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) {
   const r1x = px - x1
   const r1y = py - y1
   const r1z = pz - z1
@@ -72,7 +72,7 @@ function segVel(px: number, py: number, pz: number, x1: number, y1: number, z1: 
 }
 
 /** Velocidad normal (y) en (px,0,pz) inducida por una herradura de Γ = 1 de A a B. */
-function horseshoeVy(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+export function horseshoeVy(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
   const v1 = segVel(px, 0, pz, ax + FAR, 0, az, ax, 0, az)
   const v2 = segVel(px, 0, pz, ax, 0, az, bx, 0, bz)
   const v3 = segVel(px, 0, pz, bx, 0, bz, bx + FAR, 0, bz)

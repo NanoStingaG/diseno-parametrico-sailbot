@@ -2,7 +2,7 @@ import { applyFixed } from './fixed'
 import { DEG, G, KNOT } from './math'
 import { getPath, setPath } from './path'
 import { panelPolars, sailPolarSet, sailProfilePoints, tailPolarSet, type PolarSet } from './polars'
-import { analyze, buildContext, capsizeWind, hullStatesAt, solveAtSpeed, solveSpeed, type Condition, type Context } from './solver'
+import { alphaGrid, analyze, buildContext, capsizeWind, hullStatesAt, solveAtSpeed, solveSpeed, type Condition, type Context } from './solver'
 import { toView } from './view'
 import { apparentFlow } from './wind'
 import type { Design } from './types'
@@ -16,14 +16,25 @@ function withWind(ctx: Context, tws: number, twa: number): Context {
   return { ...ctx, d: { ...ctx.d, env: { ...ctx.d.env, tws, twa } } }
 }
 
-/** Ángulo de ataque que da la máxima propulsión sin pérdida a una velocidad dada (aproximación rápida). */
+/**
+ * Ángulo de ataque que da la máxima propulsión a una velocidad dada (aproximación rápida, sin escora).
+ * Recorre de 0° a 90°, en pérdida incluida: a rumbos abiertos la vela empuja más a ángulos grandes.
+ */
 function bestAlpha(ctx: Context, V: number): number {
   const flow = apparentFlow(ctx.d.env, V, 0, 0, ctx.freeboard)
   let best = 0
   let bestF = -Infinity
-  for (let a = 0; a <= 24; a += 1.5) {
+  for (const a of alphaGrid(true)) {
     const r = ctx.sail.evaluate(flow, a, 0, 0)
-    if (r.anyStall && a > 3) break
+    if (r.Fx > bestF) {
+      bestF = r.Fx
+      best = a
+    }
+  }
+  // afinado alrededor del mejor
+  for (const a of [best - 2, best - 1, best + 1, best + 2]) {
+    if (a < 0 || a > 90) continue
+    const r = ctx.sail.evaluate(flow, a, 0, 0)
     if (r.Fx > bestF) {
       bestF = r.Fx
       best = a
@@ -174,10 +185,10 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
       const c = solveAtSpeed(ctx, V, mode, ctl, guess)
       guess = { lambda: c.lambda, phi: c.phi, alpha: c.alpha }
       const r = c.resistance
-      thrust.friction.push(r.friction * d.resistanceFactor)
-      thrust.wave.push(r.wave * d.resistanceFactor)
-      thrust.appendages.push(r.appendages * d.resistanceFactor)
-      thrust.induced.push(r.induced * d.resistanceFactor)
+      thrust.friction.push(r.friction)
+      thrust.wave.push(r.wave)
+      thrust.appendages.push(r.appendages)
+      thrust.induced.push(r.induced)
       thrust.total.push(r.hydroTotal)
     }
   }
@@ -329,6 +340,12 @@ export interface OptSettings {
   conditions: { tws: number; twa: number }[]
   constraints: { maxHeel: number; minCapsize: number; minAmaReserve: number; minTailMargin: number }
   maxEvals: number
+  /**
+   * Ángulo de la vela en cada condición: 'design' usa el modo de manejo del diseño; 'optimize' busca en cada
+   * condición el ángulo de ataque (0–90°, pérdida incluida) de máxima velocidad.
+   * Si una de las variables es control.alpha, la vela trabaja a ese ángulo fijo en todas las condiciones.
+   */
+  sailControl?: 'design' | 'optimize'
 }
 
 export interface OptEval {
@@ -354,6 +371,8 @@ export interface OptProgress {
 /** Evalúa un diseño para el optimizador: velocidad (nudos) y restricciones. */
 export function evaluateDesign(input: Design, s: OptSettings): OptEval {
   const d = applyFixed(input)
+  if (s.variables.some((v) => v.path === 'control.alpha')) d.control.mode = 'alpha'
+  else if (s.sailControl === 'optimize') d.control.mode = 'optimize'
   const { ctx } = buildContext(d, true)
   const conds = s.objective === 'mean' && s.conditions.length > 0 ? s.conditions : [{ tws: d.env.tws, twa: d.env.twa }]
   let sumV = 0
@@ -381,8 +400,9 @@ export function evaluateDesign(input: Design, s: OptSettings): OptEval {
   penalty += Math.max(0, k.minAmaReserve - amaReserve) / 20
   if (d.control.mode === 'tail' && Number.isFinite(minMargin)) penalty += Math.max(0, k.minTailMargin - minMargin) / 5
   if (capsized) penalty += 5
-  // la vela en pérdida en la condición de diseño no es un punto de trabajo aceptable
-  if (sailStall) penalty += 1
+  // con la cola, una raíz en pérdida del equilibrio vela-cola no es un punto de trabajo fiable;
+  // con el ángulo impuesto u optimizado la pérdida se admite (a rumbos abiertos puede ser lo mejor)
+  if (sailStall && d.control.mode === 'tail') penalty += 1
   return {
     speed,
     heel: maxHeel,
