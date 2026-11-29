@@ -553,8 +553,8 @@ export function heelArmCurves(ctx: Context, cond: Condition): HeelArms {
     }
   }
   const defs: { key: HeelArmCase['key']; label: string; tws: number; alpha: number; tail: number }[] = [
-    { key: 'actual', label: `Viento actual (${d.env.tws.toFixed(1)} m/s)`, tws: d.env.tws, alpha: cond.alpha, tail },
-    { key: 'gust', label: `Racha ×${GUST_FACTOR} (${(d.env.tws * GUST_FACTOR).toFixed(1)} m/s)`, tws: d.env.tws * GUST_FACTOR, alpha: cond.alpha, tail },
+    { key: 'actual', label: `Viento actual (${(d.env.tws / KNOT).toFixed(1)} nudos)`, tws: d.env.tws, alpha: cond.alpha, tail },
+    { key: 'gust', label: `Racha ×${GUST_FACTOR} (${((d.env.tws * GUST_FACTOR) / KNOT).toFixed(1)} nudos)`, tws: d.env.tws * GUST_FACTOR, alpha: cond.alpha, tail },
     { key: 'max', label: `Vela a máxima fuerza (α = ${aMax.toFixed(1)}°)`, tws: d.env.tws, alpha: aMax, tail: 0 },
     { key: 'feather', label: 'Vela en bandera (α = 0°)', tws: d.env.tws, alpha: 0, tail: 0 },
   ]
@@ -608,7 +608,7 @@ function warnings(a: Analysis): Analysis['warnings'] {
   const d = a.boat.design
   const w: Analysis['warnings'] = []
   const c = a.condition
-  if (c.capsized) w.push({ level: 'error', text: `El momento escorante supera el adrizante máximo: vuelco con ${d.env.tws.toFixed(1)} m/s de viento` })
+  if (c.capsized) w.push({ level: 'error', text: `El momento escorante supera el adrizante máximo: vuelco con ${(d.env.tws / KNOT).toFixed(1)} nudos de viento` })
   if (c.noProgress) w.push({ level: 'warn', text: 'La vela no vence la resistencia: el barco no avanza en esta condición' })
   if (Math.abs(c.phi) / DEG > d.limits.maxHeelWarn) w.push({ level: 'warn', text: `Escora de ${(c.phi / DEG).toFixed(1)}°, por encima de ${d.limits.maxHeelWarn}°` })
   if (c.sail.anyStall) {
@@ -632,7 +632,7 @@ function warnings(a: Analysis): Analysis['warnings'] {
   const rm = a.stability.rmMax
   if (!Number.isFinite(rm) || rm <= 0) w.push({ level: 'error', text: 'El barco no tiene estabilidad positiva' })
   if (a.capsize.trimmed < d.env.tws * 1.3 && !c.capsized)
-    w.push({ level: 'warn', text: `Viento de vuelco con la vela trimada ${a.capsize.trimmed.toFixed(1)} m/s: poco margen sobre el viento actual` })
+    w.push({ level: 'warn', text: `Viento de vuelco con la vela trimada ${(a.capsize.trimmed / KNOT).toFixed(1)} nudos: poco margen sobre el viento actual` })
   void g
   return w
 }

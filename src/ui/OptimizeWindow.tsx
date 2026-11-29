@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import type { Data, Layout } from 'plotly.js'
 import { Plot } from './Plot'
-import { SWEEP_FIELDS } from './params'
+import { SWEEP_FIELDS, fieldFactor } from './params'
+import { KNOT } from '../core/math'
 import { SpeedPolar } from './SpeedPolar'
 import { ProgressBar, type TaskProgress } from './CurvesWindow'
 import { useWorker, type WorkerMessage } from './useWorker'
@@ -138,13 +139,19 @@ export function OptimizeWindow({ design, onApply, st }: { design: Design; onAppl
   )
 }
 
-const FIELDS = SWEEP_FIELDS.filter((f) => f.path !== 'env.tws' && f.path !== 'env.twa' && f.path !== 'control.alpha')
+/** Variables del optimizador: todo el diseño y el ángulo de ataque de la vela (no el viento). */
+const FIELDS = SWEEP_FIELDS.filter((f) => f.path !== 'env.tws' && f.path !== 'env.twa').map((f) => (f.group.startsWith('Viento') ? { ...f, group: 'Manejo de la vela' } : f))
 const ALL_FIELDS = SWEEP_FIELDS
 const metricMeta = (k: string) => METRICS.find((m) => m.key === k) ?? { key: k, label: k, unit: '' }
 
+/** Valor de un parámetro en las unidades que se muestran (nudos para el viento). */
+const shown = (design: Design, path: string) => Number(getPath(design, path)) / fieldFactor(path)
+
+/** Rango por defecto, en unidades mostradas. El ángulo de ataque cubre también la pérdida. */
 function defaultRange(design: Design, path: string): [number, number] {
+  if (path === 'control.alpha') return [0, 60]
   const f = ALL_FIELDS.find((x) => x.path === path)!
-  const cur = Number(getPath(design, path))
+  const cur = shown(design, path)
   const span = Math.abs(cur) > 1e-9 ? Math.abs(cur) * 0.25 : (f.max - f.min) * 0.1
   return [Math.max(f.min, cur - span), Math.min(f.max, cur + span)]
 }
@@ -156,10 +163,16 @@ function FieldSelect({ value, onChange, label, fields = ALL_FIELDS }: { value: s
     <label>
       {label}
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        {fields.map((f) => (
-          <option key={f.path} value={f.path}>
-            {f.group}: {f.label}
-          </option>
+        {[...new Set(fields.map((f) => f.group))].map((g) => (
+          <optgroup key={g} label={g}>
+            {fields
+              .filter((f) => f.group === g)
+              .map((f) => (
+                <option key={f.path} value={f.path}>
+                  {f.label} {f.unit ? `(${f.unit})` : ''}
+                </option>
+              ))}
+          </optgroup>
         ))}
       </select>
     </label>
@@ -198,7 +211,7 @@ function SweepPanel({ design, st }: { design: Design; st: Studies }) {
       const meta = metricMeta(m)
       const data: Data[] = [
         {
-          x: res.rows.map((r) => r.value),
+          x: res.rows.map((r) => r.value / fieldFactor(res.path)),
           y: res.rows.map((r) => r.metrics[m]),
           name: meta.label,
           type: 'scatter',
@@ -211,7 +224,7 @@ function SweepPanel({ design, st }: { design: Design; st: Studies }) {
       return { m, meta, data }
     })
   }, [res, metrics])
-  const cur = Number(getPath(design, res?.path ?? path))
+  const cur = shown(design, res?.path ?? path)
   return (
     <section className="card wide">
       <div className="form-row">
@@ -243,7 +256,7 @@ function SweepPanel({ design, st }: { design: Design; st: Studies }) {
           disabled={!!st.running}
           onClick={() => {
             const r = range ?? defaultRange(design, path)
-            st.runSweep(design, path, linspace(r[0], r[1], steps))
+            st.runSweep(design, path, linspace(r[0], r[1], steps).map((x) => x * fieldFactor(path)))
           }}
         >
           Calcular barrido
@@ -291,8 +304,8 @@ function MapPanel({ design, st }: { design: Design; st: Studies }) {
     return [
       {
         type: 'contour',
-        x: m.xs,
-        y: m.ys,
+        x: m.xs.map((x) => x / fieldFactor(m.pathX)),
+        y: m.ys.map((y) => y / fieldFactor(m.pathY)),
         z,
         colorscale: [
           [0, '#e6f0fc'],
@@ -305,8 +318,8 @@ function MapPanel({ design, st }: { design: Design; st: Studies }) {
       } as Data,
       {
         type: 'scatter',
-        x: [Number(getPath(design, m.pathX))],
-        y: [Number(getPath(design, m.pathY))],
+        x: [shown(design, m.pathX)],
+        y: [shown(design, m.pathY)],
         mode: 'markers',
         marker: { size: 12, color: '#fff', line: { color: C2, width: 3 } },
         name: 'Diseño actual',
@@ -345,7 +358,13 @@ function MapPanel({ design, st }: { design: Design; st: Studies }) {
           onClick={() => {
             const a = rx ?? defaultRange(design, px)
             const b = ry ?? defaultRange(design, py)
-            st.runMap(design, px, linspace(a[0], a[1], n), py, linspace(b[0], b[1], n))
+            st.runMap(
+              design,
+              px,
+              linspace(a[0], a[1], n).map((x) => x * fieldFactor(px)),
+              py,
+              linspace(b[0], b[1], n).map((y) => y * fieldFactor(py)),
+            )
           }}
         >
           Calcular mapa ({n * n} diseños)
@@ -397,14 +416,17 @@ function parseConditions(s: string) {
     .split(/[,;]+/)
     .map((p) => p.trim().match(/^([\d.]+)\s*@\s*([\d.]+)$/))
     .filter((m): m is RegExpMatchArray => !!m)
-    .map((m) => ({ tws: Number(m[1]), twa: Number(m[2]) }))
+    .map((m) => ({ tws: Number(m[1]) * KNOT, twa: Number(m[2]) }))
 }
 
 function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; onApply: (d: Design) => void }) {
   const [vars, setVars] = useState<VarRow[]>(() => FIELDS.map((f) => ({ path: f.path, on: DEFAULT_VARS.includes(f.path), range: null })))
   const [objective, setObjective] = useState<'speed' | 'mean'>('speed')
-  const [conds, setConds] = useState(`${design.env.tws}@60, ${design.env.tws}@90, ${design.env.tws}@120`)
-  const [k, setK] = useState({ maxHeel: 20, minCapsize: 10, minAmaReserve: 100, minTailMargin: 5 })
+  const kn = +(design.env.tws / KNOT).toFixed(1)
+  const [conds, setConds] = useState(`${kn}@60, ${kn}@90, ${kn}@120`)
+  const [sailControl, setSailControl] = useState<'design' | 'optimize'>(() => (design.env.twa > 70 ? 'optimize' : 'design'))
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(FIELDS.filter((f) => DEFAULT_VARS.includes(f.path)).map((f) => f.group)))
+  const [k, setK] = useState({ maxHeel: 20, minCapsize: 20, minAmaReserve: 100, minTailMargin: 5 })
   const [maxEvals, setMaxEvals] = useState(60)
   const opt = st.opt
   const selected = vars.filter((v) => v.on)
@@ -414,7 +436,7 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
       const r = v.range ?? defaultRange(design, v.path)
       return { path: v.path, label: f.label, min: Math.min(r[0], r[1]), max: Math.max(r[0], r[1]) }
     })
-    st.runOptimize(design, { variables, objective, conditions: parseConditions(conds), constraints: k, maxEvals })
+    st.runOptimize(design, { variables, objective, conditions: parseConditions(conds), constraints: k, maxEvals, sailControl })
   }
   const p = opt?.progress
   const conv = useMemo<Data[]>(() => {
@@ -433,41 +455,75 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
           <h2>Variables de diseño</h2>
           <p className="hint">Marca las variables y su rango. El optimizador (Nelder-Mead) trabaja con cada variable normalizada a [0, 1] dentro de su rango.</p>
           <div className="var-list">
-            <table className="table compact">
-              <thead>
-                <tr>
-                  <th />
-                  <th>Variable</th>
-                  <th>Actual</th>
-                  <th>Mín.</th>
-                  <th>Máx.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vars.map((v, i) => {
-                  const f = FIELDS.find((x) => x.path === v.path)!
-                  const r = v.range ?? defaultRange(design, v.path)
-                  const setR = (rr: [number, number]) => setVars(vars.map((x, j) => (j === i ? { ...x, range: rr } : x)))
-                  return (
-                    <tr key={v.path} className={v.on ? '' : 'off'}>
-                      <td>
-                        <input type="checkbox" aria-label={f.label} checked={v.on} onChange={(e) => setVars(vars.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
-                      </td>
-                      <td>
-                        {f.group}: {f.label} {f.unit ? `(${f.unit})` : ''}
-                      </td>
-                      <td className="num">{Number(getPath(design, v.path)).toPrecision(4)}</td>
-                      <td>
-                        <input type="number" step={f.step} disabled={!v.on} value={Number(r[0].toFixed(4))} onChange={(e) => setR([Number(e.target.value), r[1]])} />
-                      </td>
-                      <td>
-                        <input type="number" step={f.step} disabled={!v.on} value={Number(r[1].toFixed(4))} onChange={(e) => setR([r[0], Number(e.target.value)])} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            {[...new Set(FIELDS.map((f) => f.group))].map((g) => {
+              const rows = vars.map((v, i) => ({ v, i })).filter(({ v }) => FIELDS.find((x) => x.path === v.path)!.group === g)
+              const nOn = rows.filter(({ v }) => v.on).length
+              const isOpen = openGroups.has(g)
+              return (
+                <details
+                  key={g}
+                  className="var-group"
+                  open={isOpen}
+                  onToggle={(e) => {
+                    const o = (e.currentTarget as HTMLDetailsElement).open
+                    if (o !== isOpen) setOpenGroups((s0) => {
+                      const s1 = new Set(s0)
+                      if (o) s1.add(g)
+                      else s1.delete(g)
+                      return s1
+                    })
+                  }}
+                >
+                  <summary>
+                    <span>{g}</span>
+                    <span className={'count' + (nOn ? ' on' : '')}>
+                      {nOn} de {rows.length} seleccionadas
+                    </span>
+                  </summary>
+                  <table className="table compact">
+                    <thead>
+                      <tr>
+                        <th />
+                        <th>Variable</th>
+                        <th className="num">Actual</th>
+                        <th>Mín.</th>
+                        <th>Máx.</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map(({ v, i }) => {
+                        const f = FIELDS.find((x) => x.path === v.path)!
+                        const r = v.range ?? defaultRange(design, v.path)
+                        const setR = (rr: [number, number]) => setVars(vars.map((x, j) => (j === i ? { ...x, range: rr } : x)))
+                        return (
+                          <tr key={v.path} className={v.on ? '' : 'off'}>
+                            <td>
+                              <input type="checkbox" aria-label={f.label} checked={v.on} onChange={(e) => setVars(vars.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+                            </td>
+                            <td>
+                              {f.label} {f.unit ? `(${f.unit})` : ''}
+                            </td>
+                            <td className="num">{Number(getPath(design, v.path)).toPrecision(4)}</td>
+                            <td>
+                              <input type="number" step={f.step} disabled={!v.on} value={Number(r[0].toFixed(4))} onChange={(e) => setR([Number(e.target.value), r[1]])} />
+                            </td>
+                            <td>
+                              <input type="number" step={f.step} disabled={!v.on} value={Number(r[1].toFixed(4))} onChange={(e) => setR([r[0], Number(e.target.value)])} />
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                  {g === 'Manejo de la vela' && (
+                    <p className="hint">
+                      Con el ángulo de ataque α como variable, la vela trabaja a ese ángulo fijo en todas las condiciones (también en pérdida, hasta 90°). Para que busque el mejor α en
+                      cada condición, usa «Ángulo de la vela» en el panel de la derecha.
+                    </p>
+                  )}
+                </details>
+              )
+            })}
           </div>
         </section>
         <section className="card">
@@ -475,13 +531,27 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
           <label className="field">
             <span className="field-label">Objetivo: maximizar</span>
             <select value={objective} onChange={(e) => setObjective(e.target.value as 'speed' | 'mean')}>
-              <option value="speed">Velocidad en la condición actual ({design.env.tws} m/s, TWA {design.env.twa}°)</option>
+              <option value="speed">
+                Velocidad en la condición actual ({(design.env.tws / KNOT).toFixed(1)} nudos, TWA {design.env.twa}°)
+              </option>
               <option value="mean">Velocidad media en varias condiciones</option>
             </select>
           </label>
+          <label className="field">
+            <span className="field-label">Ángulo de la vela en cada condición</span>
+            <select value={sailControl} onChange={(e) => setSailControl(e.target.value as 'design' | 'optimize')} disabled={selected.some((v) => v.path === 'control.alpha')}>
+              <option value="design">Como en el diseño ({design.control.mode === 'tail' ? 'ángulo de cola' : design.control.mode === 'alpha' ? 'α impuesto' : 'α optimizado'})</option>
+              <option value="optimize">Optimizar α en cada condición (0–90°, también en pérdida)</option>
+            </select>
+            <span className="hint">
+              {selected.some((v) => v.path === 'control.alpha')
+                ? 'α es una variable de diseño: se usa ese ángulo fijo.'
+                : 'Con el viento abierto (TWA > 70° aprox.) la vela en pérdida, a ángulos grandes, suele empujar más que en su ángulo de máxima sustentación.'}
+            </span>
+          </label>
           {objective === 'mean' && (
             <label className="field">
-              <span className="field-label">Condiciones (TWS@TWA, separadas por comas)</span>
+              <span className="field-label">Condiciones (TWS en nudos @ TWA en grados, separadas por comas)</span>
               <input className="text" value={conds} onChange={(e) => setConds(e.target.value)} />
               <span className="hint">{parseConditions(conds).length} condiciones válidas</span>
             </label>
@@ -492,7 +562,7 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
               <input type="number" value={k.maxHeel} onChange={(e) => setK({ ...k, maxHeel: Number(e.target.value) })} />
             </label>
             <label>
-              Viento de vuelco mínimo (m/s)
+              Viento de vuelco mínimo (nudos)
               <input type="number" value={k.minCapsize} onChange={(e) => setK({ ...k, minCapsize: Number(e.target.value) })} />
             </label>
             <label>
@@ -509,8 +579,9 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
             </label>
           </div>
           <p className="hint">
-            Las restricciones se imponen con penalizaciones: puntuación = velocidad (nudos) − Σ exceso/escala (escora/5°, vuelco/2 m/s, reserva/20 %, margen/5 %; −5 si vuelca). Un
-            diseño es factible si no tiene penalización. Además se penaliza (−1) que la vela trabaje en pérdida: el equilibrio vela-cola puede saltar a una raíz en pérdida que da más empuje en el modelo pero no es un punto de trabajo fiable. Cada evaluación tarda ~0,5–1 s por condición.
+            Las restricciones se imponen con penalizaciones: puntuación = velocidad (nudos) − Σ exceso/escala (escora/5°, vuelco/4 nudos, reserva/20 %, margen/5 %; −5 si vuelca). Un
+            diseño es factible si no tiene penalización. Con el ángulo de cola se penaliza además (−1) que la vela trabaje en pérdida, porque el equilibrio vela-cola puede saltar a una
+            raíz en pérdida que no es un punto de trabajo fiable; con α impuesto u optimizado la pérdida se admite. Cada evaluación tarda ~0,5–1 s por condición (más si se optimiza α).
           </p>
           <div className="form-row">
             <button className="btn primary" onClick={run} disabled={!!st.running || selected.length === 0}>
@@ -550,7 +621,7 @@ function OptResults({ opt, p, conv, onApply, design }: { opt: OptState; p: OptPr
     ? [
         ['Velocidad', 'nudos', p.base.eval.speed, best.eval.speed, 3],
         ['Escora máxima', '°', p.base.eval.heel, best.eval.heel, 1],
-        ['Viento de vuelco (trimada)', 'm/s', p.base.eval.capsize, best.eval.capsize, 1],
+        ['Viento de vuelco (trimada)', 'nudos', p.base.eval.capsize, best.eval.capsize, 1],
         ['Reserva del patín', '%', p.base.eval.amaReserve, best.eval.amaReserve, 0],
         ['Margen vela-cola', '% c', p.base.eval.tailMargin, best.eval.tailMargin, 1],
         ['Penalización', '', p.base.eval.penalty, best.eval.penalty, 3],
@@ -648,7 +719,7 @@ function OptResults({ opt, p, conv, onApply, design }: { opt: OptState; p: OptPr
       </div>
       {opt.polars && (
         <section className="card wide">
-          <h2>Polar de velocidades: base frente a óptimo (TWS {opt.polars.base.tws} m/s)</h2>
+          <h2>Polar de velocidades: base frente a óptimo (TWS {(opt.polars.base.tws / KNOT).toFixed(1)} nudos)</h2>
           <div className="grid2">
             <SpeedPolar curves={[opt.polars.base, opt.polars.best]} names={['Diseño base', 'Diseño óptimo']} colors={[C2, C1]} title="Velocidad (nudos) frente a TWA" />
             <PolarDiff base={opt.polars.base} best={opt.polars.best} />

@@ -77,7 +77,7 @@ export interface DesignCurves {
     drive: { tws: number; values: number[] }[]
     froude: number[]
   }
-  amaVsTws: { twa: number; tws: number[]; heel: number[]; leeward: number[]; windward: number[]; kn: number[]; capsized: boolean[] }
+  amaVsTws: { twa: number; /** nudos */ tws: number[]; heel: number[]; leeward: number[]; windward: number[]; kn: number[]; capsized: boolean[] }
   hydro: { mass: number[]; draft: number[]; freeboard: number[]; gm: number[]; km: number[]; amaShare: number[]; current: number }
   profile: ProfilePolars
 }
@@ -95,7 +95,11 @@ function samplePolar(set: PolarSet, re: number, label: string) {
   const cl: number[] = []
   const cd: number[] = []
   const cm: number[] = []
-  for (let a = -6; a <= 26; a += 0.5) {
+  // hasta 90°: la vela puede trabajar en pérdida a rumbos abiertos (placa plana 2D más allá de la tabla)
+  const grid: number[] = []
+  for (let a = -6; a <= 30; a += 0.5) grid.push(a)
+  for (let a = 32; a <= 90; a += 2) grid.push(a)
+  for (const a of grid) {
     const p = set.at(a, re)
     alpha.push(a)
     cl.push(p.cl)
@@ -130,7 +134,7 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
   const d = applyFixed(input)
   const { ctx } = buildContext(d, true)
   const twaList = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180]
-  const total = opts.twsList.length * twaList.length + opts.twsList.length * 12 + 10 + 11
+  const total = opts.twsList.length * twaList.length + 10 + 11
   let done = 0
   const tick = (note: string) => opts.progress?.(++done, total, note)
 
@@ -167,18 +171,6 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
   }
   const mode = d.control.mode === 'tail' ? 'tail' : 'alpha'
   const ctl = d.control.mode === 'tail' ? d.tail.angle : base.alpha
-  for (const tws of opts.twsList) {
-    const c2 = withWind(ctx, tws, d.env.twa)
-    const vals: number[] = []
-    let guess: { lambda: number; phi: number; alpha: number } | undefined
-    for (const V of Vs) {
-      const c = solveAtSpeed(c2, V, mode, ctl, guess)
-      guess = { lambda: c.lambda, phi: c.phi, alpha: c.alpha }
-      vals.push(c.drive)
-      tick('Resistencia y empuje')
-    }
-    thrust.drive.push({ tws, values: vals })
-  }
   {
     let guess: { lambda: number; phi: number; alpha: number } | undefined
     for (const V of Vs) {
@@ -194,11 +186,12 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
   }
 
   // Inmersión del patín de sotavento frente al viento real
-  const twsGrid = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]
+  // vientos en nudos (la tabla guarda nudos)
+  const twsGrid = [2, 4, 6, 8, 10, 12, 15, 20, 25, 30]
   const amaVsTws: DesignCurves['amaVsTws'] = { twa: d.env.twa, tws: [], heel: [], leeward: [], windward: [], kn: [], capsized: [] }
   const amaV = Math.max(ctx.boat.amaVolume, 1e-9)
   for (const tws of twsGrid) {
-    const c = solveMode(withWind(ctx, tws, d.env.twa))
+    const c = solveMode(withWind(ctx, tws * KNOT, d.env.twa))
     const st = hullStatesAt(ctx.curve, c.phi / DEG)
     amaVsTws.tws.push(tws)
     amaVsTws.heel.push(c.phi / DEG)
@@ -266,7 +259,7 @@ export interface Sensitivity {
 export function sensitivity(input: Design, fields: { path: string; label: string }[], step: number, progress?: Progress): Sensitivity {
   const run = (d: Design) => {
     const a = analyze(d, { fast: true, skipCurves: true })
-    return { speed: a.condition.V / KNOT, capsize: a.capsize.trimmed }
+    return { speed: a.condition.V / KNOT, capsize: a.capsize.trimmed / KNOT }
   }
   const total = fields.length * 2 + 1
   let done = 0
@@ -338,6 +331,7 @@ export interface OptSettings {
   /** 'speed': velocidad en la condición actual; 'mean': media en las condiciones de la lista */
   objective: 'speed' | 'mean'
   conditions: { tws: number; twa: number }[]
+  /** minCapsize en nudos */
   constraints: { maxHeel: number; minCapsize: number; minAmaReserve: number; minTailMargin: number }
   maxEvals: number
   /**
@@ -351,6 +345,7 @@ export interface OptSettings {
 export interface OptEval {
   speed: number
   heel: number
+  /** nudos */
   capsize: number
   amaReserve: number
   tailMargin: number
@@ -391,12 +386,13 @@ export function evaluateDesign(input: Design, s: OptSettings): OptEval {
     if (r.capsized) capsized = true
   }
   const speed = sumV / conds.length
-  const cap = capsizeWind(ctx).trimmed
+  // viento de vuelco en nudos
+  const cap = capsizeWind(ctx).trimmed / KNOT
   const amaReserve = ((ctx.boat.amaVolume * d.env.rhoWater) / Math.max(ctx.boat.mass, 1e-9)) * 100
   const k = s.constraints
   let penalty = 0
   penalty += Math.max(0, maxHeel - k.maxHeel) / 5
-  penalty += Math.max(0, k.minCapsize - cap) / 2
+  penalty += Math.max(0, k.minCapsize - cap) / 4
   penalty += Math.max(0, k.minAmaReserve - amaReserve) / 20
   if (d.control.mode === 'tail' && Number.isFinite(minMargin)) penalty += Math.max(0, k.minTailMargin - minMargin) / 5
   if (capsized) penalty += 5

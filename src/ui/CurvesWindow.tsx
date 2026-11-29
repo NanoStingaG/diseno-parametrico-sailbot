@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Data, Layout } from 'plotly.js'
 import { Plot } from './Plot'
 import { SpeedPolar } from './SpeedPolar'
 import { ProfilePolarCharts } from './ProfileCharts'
 import type { DesignCurves, Sensitivity } from '../core/studies'
 import type { AnalysisView } from '../core/view'
-import { C1, C2, C3, C4, C5, C6, SERIES } from './colors'
+import { C1, C2, C3, C4, C5 } from './colors'
+import { MomentChart, SailCoefChart, SailTable, SpanLoadChart, TailCurveChart } from './Charts'
 import { KNOT } from '../core/math'
 
 export interface TaskProgress {
@@ -26,6 +27,16 @@ export function ProgressBar({ p, label }: { p: TaskProgress; label: string }) {
   )
 }
 
+function Group({ id, title, hint, children }: { id: string; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className={'group-sec g-' + id}>
+      <h2 className="group-title">{title}</h2>
+      {hint && <p className="hint">{hint}</p>}
+      {children}
+    </section>
+  )
+}
+
 export function CurvesWindow(props: {
   view: AnalysisView | null
   curves: DesignCurves | null
@@ -39,12 +50,14 @@ export function CurvesWindow(props: {
   onSens: (step: number) => void
 }) {
   const { view, curves, progress, stale, twsText, setTwsText, onRun, sens, sensProgress, onSens } = props
+  const [more, setMore] = useState(true)
+  const waiting = <div className="loading small">{progress ? 'Calculando las curvas de diseño…' : 'Sin curvas todavía.'}</div>
   return (
     <div className="window">
       <div className="toolbar">
         <label>
-          Vientos reales para las curvas (m/s)
-          <input value={twsText} onChange={(e) => setTwsText(e.target.value)} aria-label="Vientos reales para las curvas" />
+          Vientos reales para las curvas (nudos)
+          <input value={twsText} onChange={(e) => setTwsText(e.target.value)} aria-label="Vientos reales para las curvas, en nudos" />
         </label>
         <button className="btn primary" onClick={onRun} disabled={!!progress}>
           {progress ? 'Calculando…' : 'Recalcular curvas'}
@@ -52,50 +65,80 @@ export function CurvesWindow(props: {
         {progress && <ProgressBar p={progress} label="Curvas de diseño" />}
         {!progress && stale && curves && <span className="hint">Las curvas corresponden a una versión anterior del diseño: se recalculan solas en unos segundos.</span>}
       </div>
-      {!curves ? (
-        <div className="loading">{progress ? 'Calculando las curvas de diseño (unos 15 s)…' : 'Sin curvas todavía.'}</div>
-      ) : (
-        <>
-          <div className="grid2">
-            <section className="card">
-              <h2>Polar de velocidades</h2>
-              <SpeedPolar curves={curves.polar} title={`Velocidad frente al ángulo del viento real, ${curves.polarMode}`} />
-              <p className="hint">Las cruces marcan las condiciones en las que el barco vuelca.</p>
-            </section>
-            <section className="card">
-              <h2>Empuje y resistencia frente a la velocidad</h2>
-              <ThrustChart c={curves} />
-              <ResistanceChart c={curves} />
-            </section>
-          </div>
-          <div className="grid2">
-            <section className="card">
-              <h2>Inmersión de los patines</h2>
-              {view && <AmaHeelChart v={view} />}
-              <AmaTwsChart c={curves} />
-            </section>
-            <section className="card">
-              <h2>Curvas hidrostáticas</h2>
-              <HydroCharts c={curves} />
-            </section>
-          </div>
-          <section className="card wide">
-            <h2>Polares del perfil a los Reynolds de trabajo</h2>
-            <ProfilePolarCharts p={curves.profile} />
-          </section>
-        </>
-      )}
-      <section className="card wide">
-        <h2>Sensibilidad</h2>
-        <div className="toolbar">
-          <span className="hint">Cambio de la velocidad y del viento de vuelco al variar cada parámetro de diseño ±10 % (los demás fijos).</span>
-          <button className="btn primary" onClick={() => onSens(0.1)} disabled={!!sensProgress}>
-            {sensProgress ? 'Calculando…' : sens ? 'Recalcular sensibilidad' : 'Calcular sensibilidad'}
-          </button>
-          {sensProgress && <ProgressBar p={sensProgress} label="Sensibilidad" />}
+
+      <Group id="aero" title="Aerodinámica" hint="Vela y cola en la condición actual (línea sustentadora con las polares 2D de cada sección) y polares del perfil a los Reynolds de trabajo.">
+        {view && (
+          <>
+            <div className="chart-grid c3">
+              <div className="card">
+                <SailCoefChart v={view} which="CL" />
+              </div>
+              <div className="card">
+                <SailCoefChart v={view} which="CD" />
+              </div>
+              <div className="card">
+                <SpanLoadChart v={view} />
+              </div>
+            </div>
+            <button className="btn small" onClick={() => setMore(!more)}>
+              {more ? 'Ocultar el momento en el eje y el equilibrio vela-cola' : 'Mostrar el momento en el eje y el equilibrio vela-cola'}
+            </button>
+            {more && (
+              <div className="chart-grid c3">
+                <div className="card">
+                  <MomentChart v={view} />
+                </div>
+                <div className="card">
+                  <TailCurveChart v={view} />
+                </div>
+                <div className="card">
+                  <h2>Datos de la vela</h2>
+                  <SailTable v={view} />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        <div className="card">
+          <h2>Polares del perfil a los Reynolds de trabajo</h2>
+          {curves ? <ProfilePolarCharts p={curves.profile} /> : waiting}
         </div>
-        {sens && <Tornado s={sens} />}
-      </section>
+      </Group>
+
+      <div className="group-row">
+        <Group id="res" title="Resistencia">
+          <div className="card">{curves ? <ResistanceChart c={curves} /> : waiting}</div>
+        </Group>
+        <Group id="vpp" title="Predicción de velocidad (VPP)">
+          <div className="chart-grid c2">
+            <div className="card">
+              {curves ? <SpeedPolar curves={curves.polar} title={`Velocidad frente al ángulo del viento real, ${curves.polarMode}`} /> : waiting}
+              <p className="hint">Las cruces marcan las condiciones en las que el barco vuelca.</p>
+            </div>
+            <div className="card">{curves ? <AmaTwsChart c={curves} /> : waiting}</div>
+          </div>
+        </Group>
+      </div>
+
+      <Group id="hydro" title="Hidrostática y estabilidad">
+        <div className="chart-grid c3">
+          <div className="card">{view && <AmaHeelChart v={view} />}</div>
+          {curves ? <HydroCharts c={curves} /> : <div className="card">{waiting}</div>}
+        </div>
+      </Group>
+
+      <Group id="sens" title="Sensibilidad">
+        <div className="card">
+          <div className="toolbar">
+            <span className="hint">Cambio de la velocidad y del viento de vuelco al variar cada parámetro de diseño ±10 % (los demás fijos).</span>
+            <button className="btn primary" onClick={() => onSens(0.1)} disabled={!!sensProgress}>
+              {sensProgress ? 'Calculando…' : sens ? 'Recalcular sensibilidad' : 'Calcular sensibilidad'}
+            </button>
+            {sensProgress && <ProgressBar p={sensProgress} label="Sensibilidad" />}
+          </div>
+          {sens && <Tornado s={sens} />}
+        </div>
+      </Group>
     </div>
   )
 }
@@ -105,31 +148,6 @@ function vline(x: number, label: string): { shapes: Partial<Layout>['shapes']; a
     shapes: [{ type: 'line', x0: x, x1: x, yref: 'paper', y0: 0, y1: 1, line: { color: '#9aa5b1', dash: 'dot', width: 1 } }],
     annotations: [{ x, yref: 'paper', y: 1, text: label, showarrow: false, xanchor: 'left', yanchor: 'top', xshift: 4, font: { size: 10, color: '#52606d' } }],
   }
-}
-
-function ThrustChart({ c }: { c: DesignCurves }) {
-  const t = c.thrust
-  const data = useMemo<Data[]>(() => {
-    const kn = t.V.map((v) => v / KNOT)
-    return [
-      { x: kn, y: t.total, name: 'Resistencia total', type: 'scatter', mode: 'lines', line: { color: '#1f2933', width: 2.5 } },
-      ...t.drive.map(
-        (d, i): Data => ({ x: kn, y: d.values, name: `Empuje con TWS ${d.tws.toFixed(1)} m/s`, type: 'scatter', mode: 'lines', line: { color: SERIES[i % SERIES.length], width: 2 } }),
-      ),
-    ]
-  }, [t])
-  return (
-    <Plot
-      data={data}
-      height={320}
-      layout={{
-        title: { text: `Empuje de la vela y resistencia, TWA ${t.twa}°` },
-        xaxis: { title: { text: 'Velocidad (nudos)' } },
-        yaxis: { title: { text: 'N' }, rangemode: 'tozero' },
-        hovermode: 'x unified',
-      }}
-    />
-  )
 }
 
 function ResistanceChart({ c }: { c: DesignCurves }) {
@@ -149,9 +167,9 @@ function ResistanceChart({ c }: { c: DesignCurves }) {
   return (
     <Plot
       data={data}
-      height={320}
+      height={380}
       layout={{
-        title: { text: 'Resistencia por componentes (apiladas)' },
+        title: { text: `Resistencia por componentes (apiladas), TWA ${t.twa}°` },
         xaxis: { title: { text: 'Velocidad (nudos)' } },
         yaxis: { title: { text: 'N' } },
         hovermode: 'x unified',
@@ -198,7 +216,7 @@ function AmaTwsChart({ c }: { c: DesignCurves }) {
         mode: 'lines+markers',
         line: { color: C1, width: 2 },
         text: a.heel.map((h, i) => `escora ${Math.abs(h).toFixed(1)}° · ${a.kn[i].toFixed(2)} nudos${a.capsized[i] ? ' · vuelca' : ''}`),
-        hovertemplate: 'TWS %{x} m/s: %{y:.0f} %<br>%{text}<extra>Sotavento</extra>',
+        hovertemplate: 'TWS %{x} nudos: %{y:.0f} %<br>%{text}<extra>Sotavento</extra>',
       },
       { x: a.tws, y: a.windward, name: 'Patín de barlovento', type: 'scatter', mode: 'lines+markers', line: { color: C2, width: 2 } },
     ],
@@ -210,7 +228,7 @@ function AmaTwsChart({ c }: { c: DesignCurves }) {
       height={300}
       layout={{
         title: { text: `Inmersión de los patines frente al viento real (TWA ${a.twa}°)` },
-        xaxis: { title: { text: 'TWS (m/s)' } },
+        xaxis: { title: { text: 'Viento real TWS (nudos)' } },
         yaxis: { title: { text: '% del volumen del patín' }, range: [0, 105] },
       }}
     />
@@ -234,13 +252,15 @@ function HydroCharts({ c }: { c: DesignCurves }) {
     ],
     [h],
   )
-  const d3 = useMemo<Data[]>(() => [{ x: h.mass, y: h.amaShare, name: 'Empuje de los patines', type: 'scatter', mode: 'lines', line: { color: C6, width: 2 } }], [h])
   const base = { xaxis: { title: { text: 'Desplazamiento (kg)' } }, hovermode: 'x unified' as const, ...mark, margin: { b: 100 }, legend: { orientation: 'h' as const, y: -0.42, x: 0 } }
   return (
     <>
-      <Plot data={d1} height={290} layout={{ ...base, title: { text: 'Calado y francobordo en el centro' }, yaxis: { title: { text: 'cm' } } }} />
-      <Plot data={d2} height={290} layout={{ ...base, title: { text: 'Altura metacéntrica (CG fijo)' }, yaxis: { title: { text: 'm' } } }} />
-      <Plot data={d3} height={240} layout={{ ...base, title: { text: 'Empuje de los patines en adrizado' }, yaxis: { title: { text: '% del total' } }, showlegend: false }} />
+      <div className="card">
+        <Plot data={d1} height={300} layout={{ ...base, title: { text: 'Calado y francobordo en el centro' }, yaxis: { title: { text: 'cm' } } }} />
+      </div>
+      <div className="card">
+        <Plot data={d2} height={300} layout={{ ...base, title: { text: 'Altura metacéntrica (CG fijo)' }, yaxis: { title: { text: 'm' } } }} />
+      </div>
     </>
   )
 }
@@ -261,7 +281,7 @@ function Tornado({ s }: { s: Sensitivity }) {
   return (
     <div className="grid2">
       <Plot data={mk('speed')} height={h} layout={lay(`Velocidad (base ${s.base.speed.toFixed(2)} nudos)`)} />
-      <Plot data={mk('capsize')} height={h} layout={lay(`Viento de vuelco (base ${s.base.capsize.toFixed(1)} m/s)`)} />
+      <Plot data={mk('capsize')} height={h} layout={lay(`Viento de vuelco (base ${s.base.capsize.toFixed(1)} nudos)`)} />
     </div>
   )
 }

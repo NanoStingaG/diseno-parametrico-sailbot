@@ -14,6 +14,8 @@ import { ResolutionWindow } from './ui/ResolutionWindow'
 import { OptimizeWindow, useStudies } from './ui/OptimizeWindow'
 import { TheoryWindow } from './ui/TheoryWindow'
 import { GROUPS } from './ui/params'
+import { WarningsButton } from './ui/Results'
+import { KNOT } from './core/math'
 
 type Win = 'main' | 'curves' | 'params' | 'cg' | 'resolution' | 'optimize' | 'theory'
 
@@ -106,9 +108,10 @@ export default function App() {
   const [curves, setCurves] = useState<DesignCurves | null>(null)
   const [curvesKey, setCurvesKey] = useState('')
   const [curvesProgress, setCurvesProgress] = useState<TaskProgress | null>(null)
+  // vientos de las curvas, en nudos
   const [twsText, setTwsText] = useState(() => {
-    const t = design.env.tws
-    return [round05(t * 0.6), t, round05(t * 1.4)].join(', ')
+    const t = design.env.tws / KNOT
+    return [round05(t * 0.6), round05(t), round05(t * 1.4)].join(', ')
   })
   const curvesId = useRef(0)
   const runningKey = useRef('')
@@ -139,7 +142,7 @@ export default function App() {
     curvesId.current += 1
     runningKey.current = key
     setCurvesProgress({ done: 0, total: 1 })
-    curvesW.post({ type: 'curves', id: curvesId.current, design, twsList: twsList.length ? twsList : [design.env.tws] })
+    curvesW.post({ type: 'curves', id: curvesId.current, design, twsList: twsList.length ? twsList.map((k) => k * KNOT) : [design.env.tws] })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   useEffect(() => {
@@ -235,7 +238,7 @@ export default function App() {
       <header>
         <div className="brand">
           <b>Diseño paramétrico del trimarán</b>
-          <span>Micro Ruta de la Sal · v2</span>
+          <span>Micro Ruta de la Sal · v3</span>
         </div>
         <input className="name" value={design.name} onChange={(e) => setDesign({ ...design, name: e.target.value })} aria-label="Nombre del diseño" />
         <div className="actions">
@@ -271,6 +274,7 @@ export default function App() {
           </button>
         ))}
         <span className={'status' + (busy ? ' busy' : '')}>{busy ? 'Calculando…' : view ? `Calculado en ${(view.timings.total ?? 0).toFixed(0)} ms` : ''}</span>
+        <WarningsButton v={view} />
       </nav>
       <main>
         {win === 'main' && <MainWindow view={view} busy={busy} error={error} />}
