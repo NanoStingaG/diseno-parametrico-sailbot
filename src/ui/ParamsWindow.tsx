@@ -1,20 +1,33 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { GROUPS } from './params'
-import { GroupCard } from './Fields'
+import { GroupCard, setAllGroups } from './Fields'
 import { Results } from './Results'
 import type { AnalysisView } from '../core/view'
 import type { Design, Polar2D } from '../core/types'
 import { nacaSymmetric, parsePolarCsv, parseSelig } from '../core/profile'
+import { isNacaSymmetric } from './Fields'
 
 export function ParamsWindow({ design, onChange, view, busy }: { design: Design; onChange: (d: Design) => void; view: AnalysisView | null; busy: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
   return (
     <div className="window with-side">
-      <div className="cards">
+      <div>
+        <div className="toolbar">
+          <button className="btn small" onClick={() => setAllGroups(ref.current, true)}>
+            Desplegar todos
+          </button>
+          <button className="btn small" onClick={() => setAllGroups(ref.current, false)}>
+            Plegar todos
+          </button>
+          <span className="hint">Pulsa el título de un grupo para desplegarlo o cerrarlo.</span>
+        </div>
+      <div className="cards masonry" ref={ref}>
         {GROUPS.map((g) => (
           <GroupCard key={g.id} g={g} design={design} onChange={onChange}>
             {g.id === 'sail' && <ProfileLoader design={design} onChange={onChange} />}
           </GroupCard>
         ))}
+      </div>
       </div>
       <aside className="side">
         <Results v={view} busy={busy} compact />
@@ -64,7 +77,7 @@ export function ProfileLoader({ design, onChange }: { design: Design; onChange: 
           className="btn small"
           onClick={() => {
             onChange({ ...design, sail: { ...design.sail, profileName: 'NACA 0012', thickness: 0.12 }, sailProfile: nacaSymmetric(0.12) })
-            setMsg('Perfil NACA 0012: se usa la tabla de polares de XFOIL incluida.')
+            setMsg('Perfil NACA 0012: se usa la tabla de polares de XFOIL incluida. Cambia el espesor arriba para otro NACA 00xx.')
           }}
         >
           NACA 0012
@@ -141,8 +154,10 @@ export function ProfileLoader({ design, onChange }: { design: Design; onChange: 
       <div className="hint">
         {polars.length > 0
           ? 'Se usan las polares cargadas, interpoladas en log(Re) para el Reynolds de cada franja.'
-          : /naca\s*0012/i.test(design.sail.profileName)
-            ? 'Sin polares cargadas: tabla XFOIL del NACA 0012 (10 Reynolds, Ncrit 9).'
+          : isNacaSymmetric(design)
+            ? Math.abs(design.sail.thickness - 0.12) < 1e-3
+              ? 'Sin polares cargadas: tabla XFOIL del NACA 0012 (10 Reynolds, Ncrit 9), con post-pérdida de placa plana hasta 90°.'
+              : `Sin polares cargadas: tabla XFOIL del NACA 0012 corregida al ${(design.sail.thickness * 100).toFixed(1)} % de espesor con la diferencia del método de paneles 2D entre ambos espesores.`
             : 'Sin polares cargadas: polares calculadas con el método de paneles 2D con capa límite.'}{' '}
         {design.numeric.polarSource === 'panel' && 'La ventana Resolución fuerza ahora el método de paneles 2D.'} {msg}
       </div>

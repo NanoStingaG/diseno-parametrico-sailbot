@@ -157,6 +157,7 @@ export interface ControlParams {
 }
 
 export type PolarSource = 'auto' | 'panel'
+export type AeroMethod = 'llt' | 'vlm'
 
 export interface NumericParams {
   sailSpan: number
@@ -173,8 +174,10 @@ export interface NumericParams {
   ncrit: number
   /** Iteraciones del acoplamiento viscoso del perfil 2D */
   couplingIter: number
-  /** Iteraciones máximas del VLM no lineal */
+  /** Iteraciones máximas del cálculo aerodinámico no lineal (línea sustentadora o VLM) */
   vlmIter: number
+  /** Método aerodinámico de la vela y la cola: línea sustentadora (por defecto) o VLM (verificación) */
+  aeroMethod: AeroMethod
 }
 
 export interface Polar2D {

@@ -72,7 +72,7 @@ export function defaultDesign(): Design {
       arm: 0.7,
       height: 0.3,
       thickness: 0.12,
-      angle: 10,
+      angle: 7,
       mass: 0.15,
       counterweight: 0.2,
       counterweightArm: 0.3,
@@ -124,6 +124,7 @@ export function defaultDesign(): Design {
       ncrit: 9,
       couplingIter: 4,
       vlmIter: 40,
+      aeroMethod: 'llt',
     },
     limits: {
       amaReserveMin: 100,

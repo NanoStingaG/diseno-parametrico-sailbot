@@ -5,9 +5,21 @@
  * Párrafos separados por una línea en blanco; las líneas que empiezan por «- » forman listas.
  */
 
+export type TheoryGroup = 'entrada' | 'aero' | 'agua' | 'equilibrio' | 'estudios'
+
+/** Grupos del diagrama, con sus colores (fondo claro, borde y color activo). */
+export const GROUPS: Record<TheoryGroup, { name: string; light: string; strong: string }> = {
+  entrada: { name: 'Datos de entrada y geometría', light: '#eef2f6', strong: '#486581' },
+  aero: { name: 'Aerodinámica', light: '#fde9dc', strong: '#c65d21' },
+  agua: { name: 'Hidrostática e hidrodinámica', light: '#e1effb', strong: '#1757ac' },
+  equilibrio: { name: 'Equilibrio y estabilidad', light: '#ece7fb', strong: '#6a4ce2' },
+  estudios: { name: 'Estudios', light: '#e0f4ea', strong: '#1d7a4c' },
+}
+
 export interface TheoryBlock {
   id: string
   title: string
+  group: TheoryGroup
   /** posición en el diagrama (columna, fila) */
   col: number
   row: number
@@ -27,9 +39,9 @@ export const EDGES: [string, string][] = [
   ['geometria', 'agua'],
   ['geometria', 'resistencia'],
   ['foil2d', 'polares'],
-  ['polares', 'vlm'],
-  ['viento', 'vlm'],
-  ['vlm', 'cola'],
+  ['polares', 'llt'],
+  ['viento', 'llt'],
+  ['llt', 'cola'],
   ['hidro', 'vpp'],
   ['agua', 'vpp'],
   ['resistencia', 'vpp'],
@@ -45,6 +57,7 @@ const r = String.raw
 export const BLOCKS: TheoryBlock[] = [
   {
     id: 'entrada',
+    group: 'entrada',
     title: 'Parámetros y valores fijos',
     col: 0,
     row: 1.8,
@@ -68,6 +81,10 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
         body: r`Ejes del barco: $x$ hacia proa desde la popa del casco central, $y$ positiva a estribor, $z$ hacia arriba desde la quilla del casco central. El viento real entra por babor con ángulo TWA medido desde la proa. La escora $\varphi$ es positiva hacia estribor (sotavento).`,
       },
       {
+        h: 'Unidades',
+        body: r`El cálculo se hace en el Sistema Internacional (m, kg, s, N). En la interfaz todas las velocidades de viento (viento real, aparente, de vuelco, vientos de las curvas y condiciones del optimizador) y la del barco se muestran en nudos, $1\ \mathrm{nudo} = 1852/3600 = 0{,}5144\ \mathrm{m/s}$; los ficheros JSON guardan el viento en m/s, así que los diseños antiguos se leen igual.`,
+      },
+      {
         h: 'Hipótesis generales',
         body: r`- Régimen estacionario en aguas tranquilas: sin olas, sin dinámica ni aceleraciones.
 - Sólidos rígidos; el timón va a 0° (la guiñada se supone equilibrada).
@@ -79,6 +96,7 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
   },
   {
     id: 'geometria',
+    group: 'entrada',
     title: 'Geometría de cascos y apéndices',
     col: 1,
     row: 0.6,
@@ -96,7 +114,11 @@ La sección bajo la flotación de diseño es una superelipse de semimanga $b = B
       },
       {
         h: 'Vela y cola',
-        body: r`La vela es un ala trapecial vertical de cuerdas inferior y superior dadas, que gira alrededor de un eje situado a una fracción de la cuerda desde el borde de ataque. La cola es un ala rectangular unida al eje por un brazo, con un ángulo de calado respecto a la vela. Se calcula también la envolvente de eslora con la vela girando.`,
+        body: r`La vela es un ala trapecial vertical de cuerdas inferior y superior dadas, con perfil NACA 00xx de espesor elegible (o un perfil cargado), que gira alrededor de un eje situado a una fracción de la cuerda desde el borde de ataque. La cola es un ala rectangular unida al eje por un brazo, con un ángulo de calado respecto a la vela. Se calcula también la envolvente de eslora con la vela girando.`,
+      },
+      {
+        h: 'Representación',
+        body: r`La ventana Principal dibuja el barco en proyección europea (primer diedro) y a una sola escala: el perfil visto desde estribor es el alzado; la vista desde popa, que es la que ve un observador situado a la izquierda del alzado, se coloca a su derecha, y la planta, vista desde arriba, debajo, con estribor hacia abajo. Así las cotas $x$ del perfil y la planta y las cotas $z$ del perfil y la vista de popa quedan alineadas. La cuarta vista es una axonometría desde popa y estribor: cada casco se reconstruye con 22 secciones transversales, la vela y la cola con su perfil en varias alturas, y las caras se ordenan por profundidad (algoritmo del pintor) a ambos lados del plano del agua, recortadas con él, para que la parte sumergida se vea a través del agua.`,
       },
     ],
     refs: ['Fritsch, F. N. y Carlson, R. E. (1980). Monotone piecewise cubic interpolation. SIAM J. Numer. Anal. 17(2), 238–246.', 'Abbott, I. H. y von Doenhoff, A. E. (1959). Theory of Wing Sections. Dover.'],
@@ -104,6 +126,7 @@ La sección bajo la flotación de diseño es una superelipse de semimanga $b = B
   },
   {
     id: 'masas',
+    group: 'entrada',
     title: 'Masas y centro de gravedad',
     col: 1,
     row: 1.8,
@@ -117,12 +140,17 @@ La sección bajo la flotación de diseño es una superelipse de semimanga $b = B
         h: 'Equilibrio de masas del conjunto que gira',
         body: r`El conjunto vela-cola-contrapeso gira libremente en su eje. Si su CG no está en el eje, al escorar aparece un par de gravedad que desorienta la vela: $$M_{grav} = m_{conj}\, e\, g\, \sin\varphi \cos\theta_c,\qquad e = \frac{m_v x_v + m_t\, l_t - m_{cp}\, l_{cp}}{m_{conj}},$$ con $x_v$ la posición del CG de la vela respecto al eje (a 0,4 de la cuerda media), $l_t$ el brazo de la cola, $l_{cp}$ el del contrapeso y $\theta_c$ el ángulo de la cuerda respecto a crujía. La ventana Centro de gravedad indica el contrapeso que anula $e$.`,
       },
+      {
+        h: 'Efecto de la altura del CG',
+        body: r`La altura de $\mathbf{G}$ entra directamente en la estabilidad. Para escoras pequeñas $GM = KB + BM - KG$, y a cualquier escora el brazo adrizante se puede escribir con las curvas cruzadas $KN(\varphi)$, que sólo dependen de la forma: $$GZ(\varphi) = KN(\varphi) - KG\,\sin\varphi .$$ Subir 1 cm el CG quita $0{,}01\sin\varphi$ m de brazo a todas las escoras; en un trimarán, donde casi todo el brazo lo da la separación de los patines, el efecto es pequeño a escoras moderadas pero adelanta el ángulo de estabilidad nula. Bajar masa (bulbo, baterías) es la forma más barata de ganar viento de vuelco.`,
+      },
     ],
     refs: ['Larsson, L., Eliasson, R. E. y Orych, M. (2014). Principles of Yacht Design, cap. 6.'],
     validation: r`El desplazamiento obtenido en el equilibrio hidrostático coincide con la masa total (hydro.test.ts: $\rho V = \Delta$ con error < 1 %).`,
   },
   {
     id: 'hidro',
+    group: 'agua',
     title: 'Hidrostática y curva GZ',
     col: 2,
     row: 0,
@@ -144,6 +172,10 @@ Se marcan los ángulos característicos del trimarán: salida del patín de barl
 - Las cubiertas son estancas: más allá del puntal el casco se trata como cerrado.
 - Las curvas hidrostáticas de la ventana Curvas añaden masa en el CG (de 0,6 a 1,6 veces el desplazamiento) manteniendo $\mathbf{G}$.`,
       },
+      {
+        h: 'Altura metacéntrica de un trimarán',
+        body: r`El radio metacéntrico transversal es $BM = I_T/V$, con $I_T$ la inercia de la flotación respecto al eje longitudinal. Con los patines tocando el agua, cada uno suma su propia inercia más la de Steiner: $$I_T \approx I_{T,central} + 2\left(I_{T,patín} + A_{f,patín}\, y_p^2\right),$$ donde $A_{f,patín}$ es su área de flotación e $y_p$ la distancia a crujía. El término $A\,y_p^2$ domina, por eso el GM de un trimarán es muy grande (metros) aunque el casco central solo sea poco estable. En cuanto el patín de barlovento sale del agua el término desaparece y la curva GZ cambia de pendiente: es el codo que se ve en la curva y que se marca como «sale patín barlovento». La ventana Resolución dibuja las secciones del casco central con las que se integran volumen y centro de carena.`,
+      },
     ],
     refs: [
       'Biran, A. y López-Pulido, R. (2014). Ship Hydrostatics and Stability, 2.ª ed. Butterworth-Heinemann.',
@@ -154,6 +186,7 @@ Se marcan los ángulos característicos del trimarán: salida del patín de barl
   },
   {
     id: 'viento',
+    group: 'aero',
     title: 'Viento real y aparente',
     col: 0,
     row: 5.1,
@@ -167,12 +200,17 @@ Se marcan los ángulos característicos del trimarán: salida del patín de barl
         h: 'Viento aparente',
         body: r`En cada altura sobre la cubierta $z_d$, con el barco a velocidad $V$, deriva $\lambda$ y escora $\varphi$, el flujo relativo en ejes del barco es $$u_x = -V_T\cos\beta_T - V\cos\lambda,\qquad u_y = \left(V_T\sin\beta_T - V\sin\lambda\right)\cos\varphi ,$$ con $V_T$ evaluado a la altura real sobre el agua $z = (f + z_d)\cos\varphi$ ($f$: francobordo en el palo). El factor $\cos\varphi$ proyecta el viento sobre el plano de la vela escorada. Así cada franja de la vela ve su propia velocidad y dirección (torsión del viento aparente).`,
       },
+      {
+        h: 'Velocidad y ángulo del viento aparente',
+        body: r`Los valores que se muestran como viento aparente (en nudos y grados desde proa) son los de la altura de referencia, el 45 % de la altura de la vela: $$AWS = \sqrt{u_x^2 + u_y^2},\qquad AWA = \operatorname{atan2}\!\left(|u_y|,\ -u_x\right).$$ Ciñendo el viento aparente es mayor que el real y está más cerrado; con viento de popa es menor, y a la velocidad típica del barco (1–3 nudos) frente a vientos de 6–15 nudos el AWA se aparta poco del TWA. Por eso los rumbos abiertos tienen poco viento aparente y la vela necesita toda la fuerza que pueda dar, incluso en pérdida.`,
+      },
     ],
     refs: ['Det Norske Veritas (2010). DNV-RP-C205 Environmental conditions and environmental loads, §2.3.', 'Fossati, F. (2009). Aero-hydrodynamics and the Performance of Sailing Yachts. Adlard Coles, cap. 2.'],
     validation: r`Se comprueba indirectamente: el VLM con viento uniforme reproduce las soluciones de referencia (vlm.test.ts) y el perfil logarítmico sólo cambia la velocidad local de cada franja.`,
   },
   {
     id: 'foil2d',
+    group: 'aero',
     title: 'Paneles 2D con capa límite',
     col: 1,
     row: 3.6,
@@ -200,7 +238,11 @@ La pérdida por separación del borde de salida se modela con la teoría de Kirc
         h: 'Límites',
         body: r`- No reproduce las burbujas de separación laminar de forma completa: por debajo de $Re \approx 2\cdot10^5$ XFOIL predice un $c_l$ no lineal a ángulos pequeños que este método integral no capta.
 - El $c_{l,max}$ y la post-pérdida son aproximados (modelo de Kirchhoff con punto de separación de Head).
-- Por eso, para el NACA 0012 se usa por defecto la tabla de XFOIL, y este método queda para perfiles cargados sin polares y como comparación.`,
+- Por eso, para el NACA 0012 se usa por defecto la tabla de XFOIL, y este método queda para perfiles cargados sin polares, para la corrección por espesor de otros NACA 00xx y como comparación.`,
+      },
+      {
+        h: 'Uso para el espesor de la vela',
+        body: r`Aunque el valor absoluto del método integral tenga errores del 5–15 %, la diferencia entre dos espesores calculados con él es mucho más fiable, porque los errores sistemáticos (burbuja laminar, transición) se cancelan en buena parte. Por eso la vela de espesor $t$ usa la tabla de XFOIL del 0012 más el incremento del método de paneles entre $t$ y 0,12 (ver Polares 2D).`,
       },
     ],
     refs: [
@@ -217,24 +259,31 @@ La pérdida por separación del borde de salida se modela con la teoría de Kirc
   },
   {
     id: 'polares',
+    group: 'aero',
     title: 'Polares 2D por Reynolds',
     col: 2,
     row: 3.6,
-    summary: 'Tabla XFOIL del NACA 0012, polares cargadas o del método de paneles, interpoladas en α y Re.',
+    summary: 'Tabla XFOIL del NACA 0012 corregida por espesor, polares cargadas o de paneles, de 0 a 90° y por Reynolds.',
     sections: [
       {
         h: 'Fuentes',
-        body: r`La vela usa, por orden: (1) las polares cargadas por el usuario (ficheros de XFOIL o CSV con columnas alfa, CL, CD y opcionalmente CM, una por Reynolds); (2) si el perfil es el NACA 0012, la tabla incluida, calculada con XFOIL 6.99 con 160 paneles, transición libre $N_{crit} = 9$, de 0 a 22° cada 0,5° y diez Reynolds entre $2\cdot10^4$ y $10^6$; (3) en otro caso, las polares del método de paneles 2D a esos mismos Reynolds. La cola, NACA 0012, usa la tabla XFOIL. La ventana Resolución puede forzar el método de paneles para todo.`,
+        body: r`La vela usa, por orden: (1) las polares cargadas por el usuario (ficheros de XFOIL o CSV con columnas alfa, CL, CD y opcionalmente CM, una por Reynolds); (2) si el perfil es el NACA 0012, la tabla incluida, calculada con XFOIL 6.99 con 160 paneles, transición libre $N_{crit} = 9$, de 0 a 22° cada 0,5° y diez Reynolds entre $2\cdot10^4$ y $10^6$; (3) si es otro NACA 00xx, esa misma tabla corregida por espesor; (4) en otro caso, las polares del método de paneles 2D a esos mismos Reynolds. La cola, NACA 0012, usa la tabla XFOIL. La ventana Resolución puede forzar el método de paneles para todo.`,
+      },
+      {
+        h: 'Corrección por espesor de los NACA 00xx',
+        body: r`El espesor de un perfil simétrico cambia la pendiente de sustentación (algo más con más espesor), retrasa la pérdida y la hace más suave, y aumenta la resistencia de forma. Para una vela de espesor $t$ se suma a la tabla de XFOIL el incremento que da el método de paneles con capa límite entre ese espesor y el 12 %: $$c(\alpha, Re;\,t) = c_{XFOIL,0012}(\alpha, Re) + \left[c_{pan}(\alpha, Re;\,t) - c_{pan}(\alpha, Re;\,0{,}12)\right],\qquad c \in \{c_l, c_d, c_m\}.$$ Así se conserva el comportamiento de Reynolds bajo de XFOIL, el resultado es continuo en $t = 0{,}12$ y el espesor se nota donde importa: $c_{l,max}$, ángulo de pérdida y $c_{d0}$. Se calcula una vez por espesor (unos 0,2–0,3 s) y se guarda.`,
       },
       {
         h: 'Interpolación',
         body: r`Para un ángulo $\alpha$ y un Reynolds $Re$ se interpola linealmente en $\alpha$ dentro de cada tabla y después linealmente en $\log Re$ entre las dos tablas vecinas (fuera del rango se usa la más cercana). Un perfil simétrico se completa por simetría: $c_l(-\alpha) = -c_l(\alpha)$, $c_d(-\alpha) = c_d(\alpha)$, $c_m(-\alpha) = -c_m(\alpha)$.
 
-Más allá del último punto de la tabla se mezcla progresivamente con la placa plana a ángulos grandes (Lindenburg): $$c_n = \frac{2\sin\alpha}{0{,}56 + 0{,}44\,|\sin\alpha|},\qquad c_l = c_n\cos\alpha,\qquad c_d = c_{d0} + |c_n\sin\alpha| ,$$ con el centro de presión pasando de $c/4$ a $c/2$ a 90°. Esto da un comportamiento acotado en pérdida profunda y en la vela en bandera con viento de través.`,
+Más allá del último punto de la tabla se mezcla progresivamente con la placa plana a ángulos grandes (Lindenburg): $$c_n = \frac{2\sin\alpha}{0{,}56 + 0{,}44\,|\sin\alpha|},\qquad c_l = c_n\cos\alpha,\qquad c_d = c_{d0} + |c_n\sin\alpha| ,$$ con el centro de presión pasando de $c/4$ a $c/2$ a 90°. Esto da un comportamiento acotado en pérdida profunda y en la vela en bandera con viento de través.
+
+La resistencia de placa plana a 90° depende del alargamiento: un perfil 2D llega a $c_{d,90} \approx 2$, pero un ala finita deja escapar el aire por las puntas. En la vela se usa la corrección de Viterna y Corrigan, $$c_{d,90} = 1{,}11 + 0{,}018\,AR\quad(\le 2),$$ con el alargamiento efectivo doble cuando hay plano imagen. Así las polares cubren de 0 a 90°, lo que permite que la vela trabaje en pérdida a rumbos abiertos.`,
       },
       {
         h: 'Aviso sobre el Reynolds bajo',
-        body: r`A los Reynolds de la cola ($\sim 3\cdot10^4$) el NACA 0012 tiene en XFOIL una zona muerta: entre 0 y unos 3° la sustentación es casi nula (burbuja laminar). Eso hace muy sensible el equilibrio vela-cola a ángulos de cola pequeños. Por eso el ángulo de cola por defecto es 10°.`,
+        body: r`A los Reynolds de la cola ($\sim 3\cdot10^4$) el NACA 0012 tiene en XFOIL una zona muerta: entre 0 y unos 3° la sustentación es casi nula (burbuja laminar). Eso hace muy sensible el equilibrio vela-cola a ángulos de cola pequeños. Por eso el ángulo de cola por defecto es 7°, fuera de esa zona y con la vela a unos 8° de ataque.`,
       },
     ],
     refs: [
@@ -242,44 +291,61 @@ Más allá del último punto de la tabla se mezcla progresivamente con la placa 
       'Lindenburg, C. (2003). Investigation into rotor blade aerodynamics. ECN-C-03-025.',
       'Viterna, L. A. y Corrigan, R. D. (1982). Fixed pitch rotor performance of large HAWTs. NASA CP-2230.',
     ],
-    validation: r`foil2d.test.ts: simetría de la tabla, interpolación en Re acotada entre las tablas vecinas, transición a la placa plana a 60° y lectura e interpolación de polares cargadas.`,
+    validation: r`foil2d.test.ts: simetría de la tabla, interpolación en Re acotada entre las tablas vecinas, transición a la placa plana a 60° y lectura e interpolación de polares cargadas. lifting.test.ts: con $t = 0{,}12$ la polar corregida reproduce exactamente la tabla XFOIL, y un perfil más grueso tiene mayor $c_{l,max}$ y mayor $c_{d0}$.`,
   },
   {
-    id: 'vlm',
-    title: 'VLM no lineal (vela y cola)',
+    id: 'llt',
+    group: 'aero',
+    title: 'Línea sustentadora (vela y cola)',
     col: 3,
     row: 3.6,
-    summary: 'Vortex Lattice con plano imagen, acoplado franja a franja a las polares viscosas.',
+    summary: 'Línea sustentadora no lineal de Prandtl para vela y cola juntas, con plano imagen y polares 2D de 0 a 90°.',
     sections: [
       {
-        h: 'Vortex Lattice',
-        body: r`Vela y cola se resuelven juntas como superficies sustentadoras planas. Cada superficie se divide en paneles (espaciado en coseno en altura, uniforme en cuerda); cada panel lleva un vórtice de herradura con el segmento ligado en su 1/4 de cuerda y estelas rectas, y un punto de control en su 3/4. La velocidad inducida por cada segmento rectilíneo sale de Biot-Savart: $$\mathbf{v} = \frac{\Gamma}{4\pi}\,\frac{\mathbf{r}_1\times\mathbf{r}_2}{|\mathbf{r}_1\times\mathbf{r}_2|^2}\,\mathbf{r}_0\cdot\left(\frac{\mathbf{r}_1}{r_1} - \frac{\mathbf{r}_2}{r_2}\right).$$ La condición de no penetración en los puntos de control da el sistema lineal $\mathbf{A}\,\boldsymbol\Gamma = -\mathbf{U}\cdot\mathbf{n}$, que se factoriza (LU) una sola vez por geometría.
-
-El plano imagen (ventana Resolución) añade una copia reflejada de todos los vórtices respecto a la superficie del mar o la cubierta, de modo que el flujo no atraviesa ese plano. Las fuerzas por franja salen de Kutta-Joukowski, $\mathbf{F} = \rho\,\mathbf{U}\times\boldsymbol\Gamma\,\Delta z$, con la velocidad local del perfil de viento, y la resistencia inducida se calcula en el plano de Trefftz con la circulación neta de cada tramo de estela: $$D_i = \frac{\rho}{2}\sum_k \Gamma_k\, w_k\, \Delta s_k .$$`,
+        h: 'Idea',
+        body: r`Vela y cola son alas de alargamiento moderado (la vela, con su imagen en el mar, se comporta como un ala de alargamiento 8–10). Para ellas la teoría de la línea sustentadora de Prandtl es suficiente: cada ala se sustituye por un vórtice ligado a lo largo de su línea del 1/4 de cuerda, cuya circulación $\Gamma(z)$ varía en altura y suelta una estela de vórtices libres. La estela induce en cada sección una velocidad que reduce su ángulo de ataque (ángulo inducido), y con ese ángulo efectivo cada sección trabaja como el perfil 2D de su polar: así entran el espesor, la viscosidad, el Reynolds local y la pérdida, sin necesidad de un acoplamiento aparte.`,
       },
       {
-        h: 'Acoplamiento no lineal con las polares',
-        body: r`El VLM es lineal y no ve el espesor, la viscosidad ni la pérdida. Para incluirlos se usa la corrección por «decambering» (variante del método de van Dam y de los métodos α): en cada franja se busca un ángulo de corrección $\Delta_j$ tal que la sustentación del VLM coincida con la de la polar 2D viscosa al ángulo efectivo de esa franja y a su propio Reynolds: $$\alpha_{ef,j} = \frac{c_{l,VLM,j}}{2\pi} - \Delta_j,\qquad c_{l,VLM,j}(\boldsymbol\Delta) = c_{l,2D}\!\left(\alpha_{ef,j},\ Re_j\right),\qquad Re_j = \frac{U_j\, c_j}{\nu}.$$ El término independiente del VLM se modifica como $-U\sin(\alpha_{geo} - \Delta_j)$. Se itera desde $\Delta = 0$ (arranque en frío, para que el resultado no dependa de cálculos anteriores) con relajación 0,6 y una actualización secante por franja, hasta que el residuo es menor que $3\cdot10^{-3}$ o se alcanza el máximo de iteraciones (ventana Resolución). La resistencia de perfil de cada franja es $q\,c\,\Delta z\,c_d(\alpha_{ef}, Re)$ y el momento de perfil $q\,c^2\Delta z\,c_m$.`,
+        h: 'Discretización',
+        body: r`Cada superficie se divide en franjas con espaciado en coseno (ventana Resolución). Cada franja lleva un vórtice de herradura: el segmento ligado en el 1/4 de cuerda y dos estelas semiinfinitas, rectas y paralelas a la cuerda. El plano imagen añade la herradura reflejada respecto a la superficie del mar (o la cubierta), de modo que el aire no atraviesa ese plano. La velocidad que induce cada segmento sale de Biot-Savart: $$\mathbf{v} = \frac{\Gamma}{4\pi}\,\frac{\mathbf{r}_1\times\mathbf{r}_2}{|\mathbf{r}_1\times\mathbf{r}_2|^2 + \delta^2}\,\mathbf{r}_0\cdot\left(\frac{\mathbf{r}_1}{r_1} - \frac{\mathbf{r}_2}{r_2}\right),$$ con un núcleo $\delta$ muy pequeño dentro de cada superficie. La cola está casi en la estela plana de la vela, donde los vórtices libres discretos producen picos espurios; por eso la influencia entre superficies se promedia en 8 puntos a lo largo de cada franja, que equivale a repartir la estela de forma continua. Las influencias forman una matriz $\mathbf{A}$ que se calcula una vez por geometría.`,
+      },
+      {
+        h: 'Ecuación no lineal y su resolución',
+        body: r`En cada franja $i$, con la velocidad local del viento aparente $U_i$ (perfil logarítmico y escora incluidos), el ángulo geométrico $\alpha_{g,i}$ y la velocidad inducida $w_i = \sum_j A_{ij}\Gamma_j$: $$\alpha_{ef,i} = \alpha_{g,i} - \arctan\frac{w_i}{U_i},\qquad V_{e,i} = \sqrt{U_i^2 + w_i^2},$$ y la circulación debe dar la sustentación del perfil 2D (Kutta-Joukowski): $$R_i(\boldsymbol\Gamma) = \Gamma_i - \tfrac12\,V_{e,i}\,c_i\,c_l\!\left(\alpha_{ef,i},\ Re_i\right) = 0,\qquad Re_i = \frac{V_{e,i}\,c_i}{\nu}.$$ El sistema se resuelve con Newton (Phillips y Snyder): el jacobiano incluye la pendiente de la polar y la variación de $V_e$, con búsqueda lineal y, si un paso no reduce el residuo (pendiente negativa en pérdida), un paso de punto fijo relajado. La solución inicial es la de la línea sustentadora lineal ($c_l = 2\pi\alpha$), y entre cálculos parecidos se reutiliza la última (arranque en caliente). Converge en unas 5–10 iteraciones a un residuo de $10^{-4}$ en $c_l$, también en pérdida y hasta 90°.`,
+      },
+      {
+        h: 'Fuerzas',
+        body: r`La sustentación de cada franja es perpendicular a su velocidad efectiva y la resistencia de perfil paralela a ella: $$\mathrm{d}\mathbf{L}_i = \rho\,V_{e,i}\,\Gamma_i\,\Delta z_i\ (\perp\ \mathbf{V}_{e,i}),\qquad \mathrm{d}D_{p,i} = \tfrac12\rho V_{e,i}^2\,c_i\,\Delta z_i\,c_d(\alpha_{ef,i}, Re_i),$$ $$\mathrm{d}M_i = x_{c/4,i}\,\mathrm{d}F_{y,i} + \tfrac12\rho V_{e,i}^2\,c_i^2\,\Delta z_i\,c_m .$$ Como la sustentación está inclinada el ángulo inducido respecto al viento libre, su componente a lo largo del viento es la resistencia inducida. Sumando las franjas se obtienen las fuerzas $F_x$, $F_y$, el centro vélico (altura y posición) y el momento respecto al eje de giro que usa el equilibrio vela-cola.`,
+      },
+      {
+        h: 'Pérdida y ángulos grandes',
+        body: r`Las polares 2D llegan hasta 90° enlazando con la placa plana (ver Polares 2D), con $c_{d,90}$ corregido por el alargamiento. Con la vela en pérdida la sustentación cae y la resistencia crece mucho; a rumbos abiertos, donde la resistencia empuja, eso puede dar más propulsión que trabajar antes de la pérdida. En pérdida la línea sustentadora sigue siendo una aproximación razonable para fuerzas medias (el flujo real es inestacionario), y es la práctica habitual en palas de aerogenerador y hélices.`,
+      },
+      {
+        h: 'Comparación con el VLM',
+        body: r`El método de red de vórtices (VLM) no lineal de la versión 2 sigue disponible en la ventana Resolución como verificación. Reparte vórtices también en cuerda, así que ve la curvatura de la estela y la interacción en cuerda, pero necesita un acoplamiento iterativo con las polares («decambering») que converge peor en pérdida. Con la geometría de la vela (alargamiento alto, sin flecha ni curvatura) los dos dan el mismo $C_L$ antes de la pérdida con diferencias menores del 12 %, y la línea sustentadora es más rápida y robusta.`,
       },
       {
         h: 'Hipótesis y límites',
-        body: r`- Superficies planas, sin espesor en el VLM; el espesor entra a través de la polar 2D.
-- Estela recta y alineada con el flujo libre: válido mientras no haya separación masiva.
-- En pérdida profunda la solución del acoplamiento puede no ser única; el arranque en frío elige la rama continua desde la sustentación adherida.
-- La interferencia entre la vela y los cascos se limita al plano imagen.`,
+        body: r`- Secciones independientes (flujo 2D por franja): válido para alargamientos mayores de 3–4 y sin flecha grande.
+- Estela recta en la dirección de la cuerda; sin deformación ni enrollamiento.
+- Flujo estacionario; la pérdida profunda real es inestacionaria y la polar 2D da sólo su media.
+- La interferencia con cascos y cubierta se limita al plano imagen.`,
       },
     ],
     refs: [
-      'Katz, J. y Plotkin, A. (2001). Low-Speed Aerodynamics, 2.ª ed. Cambridge University Press, cap. 12.',
-      'Bertin, J. J. y Cummings, R. M. (2014). Aerodynamics for Engineers, 6.ª ed. Pearson, cap. 7.',
-      'van Dam, C. P. (2002). The aerodynamic design of multi-element high-lift systems for transport airplanes. Prog. Aerospace Sci. 38, 101–144.',
+      'Prandtl, L. (1918). Tragflügeltheorie. Nachrichten der Gesellschaft der Wissenschaften zu Göttingen, 451–477.',
+      'Phillips, W. F. y Snyder, D. O. (2000). Modern adaptation of Prandtl’s classic lifting-line theory. J. Aircraft 37(4), 662–670.',
+      'Anderson, J. D. (2017). Fundamentals of Aerodynamics, 6.ª ed. McGraw-Hill, cap. 5.',
+      'Katz, J. y Plotkin, A. (2001). Low-Speed Aerodynamics, 2.ª ed. Cambridge University Press, cap. 8 y 12.',
       'Gallay, S. y Laurendeau, E. (2015). Nonlinear generalized lifting-line coupling algorithms for pre/poststall flows. AIAA J. 53(7), 1784–1792.',
-      'Drela, M. (2014). Flight Vehicle Aerodynamics. MIT Press, cap. 5–6.',
+      'Viterna, L. A. y Corrigan, R. D. (1982). Fixed pitch rotor performance of large HAWTs. NASA CP-2230.',
     ],
-    validation: r`vlm.test.ts: ala rectangular de alargamiento 6 con $C_{L\alpha}$ entre 4,0 y 4,7 /rad (referencia ≈ 4,3) y eficiencia de Oswald entre 0,85 y 1,03; semiala con imagen igual al ala completa; ala trapecial de estrechamiento 0,4 con $e > 0{,}95$. sailnl.test.ts: el acoplamiento no lineal converge, es determinista, reproduce la caída de $C_L$ en pérdida y mantiene la pendiente 3D en régimen lineal.`,
+    validation: r`lifting.test.ts: (1) ala rectangular de alargamiento 6 con polar lineal: $C_{L\alpha}$ entre 4,3 y 4,85 /rad y factor de Oswald entre 0,85 y 1,02 (Prandtl-Glauert: ≈ 4,6 y 0,95); (2) semiala con plano imagen igual al ala completa; (3) la vela del diseño base da el mismo $C_L$ que el VLM a 2, 4 y 8° (±12 %); (4) converge en pérdida de 20 a 90°, con $C_D$ a 90° entre 1,1 y 1,7; (5) el ángulo optimizado es grande con el viento de popa y pequeño ciñendo.`,
   },
   {
     id: 'cola',
+    group: 'aero',
     title: 'Equilibrio vela-cola',
     col: 3,
     row: 2.45,
@@ -297,17 +363,22 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
         h: 'Modos de manejo',
         body: r`- Ángulo de cola: la vela busca su equilibrio (barco real).
 - Ángulo de ataque impuesto: se fija $\alpha$ directamente (útil para estudiar la vela).
-- Optimizar velocidad: se busca el $\alpha$ de máxima velocidad (sección áurea) con escora ≤ 20° y sin pérdida, y después el ángulo de cola que lo produce.`,
+- Optimizar velocidad: se busca el $\alpha$ de máxima velocidad entre 0 y 90°, pérdida incluida: primero un barrido grueso (cada 4° hasta 24° y cada 10° hasta 90°) y después sección áurea alrededor del mejor, penalizando la escora excesiva y el vuelco. Después se busca, si existe, el ángulo de cola que lo produce.`,
+      },
+      {
+        h: 'Por qué la pérdida puede ser mejor a rumbos abiertos',
+        body: r`Con el viento aparente a un ángulo $\beta$ de la proa, la propulsión es $$F_x = L\,\sin\beta - D\,\cos\beta .$$ Ciñendo ($\beta$ pequeño) la resistencia resta y conviene la máxima finura $L/D$, antes de la pérdida. A partir de $\beta \approx 90°$ el término de resistencia cambia de signo y empuja: con el viento de popa ($\beta \to 180°$) toda la propulsión es resistencia, y la vela debe ponerse perpendicular al viento ($\alpha \to 90°$), como un spinnaker. Entre medias, desde unos 70° de TWA, el máximo de $F_x$ se desplaza a ángulos de ataque por encima de la pérdida. Una cola autoorientable no puede llevar la vela de forma estable a esos ángulos (su equilibrio es poco fiable en pérdida); el modo «Optimizar» y el optimizador los estudian imponiendo $\alpha$.`,
       },
     ],
     refs: [
       'Elkaim, G. H. (2008). System identification-based control of an unmanned autonomous wind-propelled catamaran. Control Eng. Practice 17(1), 158–169.',
       'Etkin, B. y Reid, L. D. (1996). Dynamics of Flight: Stability and Control, 3.ª ed. Wiley, cap. 2 (margen estático).',
     ],
-    validation: r`El test de robustez (robust.test.ts) resuelve el equilibrio en varios vientos y ángulos; la curva «ángulo de cola → α» de la ventana Principal permite ver la zona muerta de la cola a Reynolds bajo.`,
+    validation: r`El test de robustez (robust.test.ts) resuelve el equilibrio en varios vientos y ángulos; la curva «ángulo de cola → α» de la ventana Curvas de diseño permite ver la zona muerta de la cola a Reynolds bajo. lifting.test.ts comprueba que el α optimizado supera los 30° con el viento de popa y queda por debajo de 20° ciñendo.`,
   },
   {
     id: 'agua',
+    group: 'agua',
     title: 'Fuerzas laterales del agua',
     col: 2,
     row: 1.1,
@@ -321,6 +392,12 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
         h: 'Uso en el equilibrio',
         body: r`La fuerza lateral total del agua debe igualar la lateral aerodinámica; de ahí sale la deriva $\lambda$. El centro de resistencia lateral (CLR) es la media ponderada de los centros de presión (a 0,42 de la envergadura de cada apéndice) y da el brazo del momento escorante. Los patines no aportan fuerza lateral.`,
       },
+      {
+        h: 'Hipótesis y límites',
+        body: r`- Con escora la quilla se inclina y sólo la componente horizontal de su sustentación equilibra la vela; la vertical se desprecia frente al peso.
+- Las fórmulas de alargamiento bajo dejan de valer cerca de la pérdida de la quilla (deriva de más de 8–10°); en ese caso el barco está muy por encima de su punto de trabajo y se avisa.
+- No se modela la superficie libre sobre la quilla (válido con la quilla bien sumergida, $Fn_{h} < 1$).`,
+      },
     ],
     refs: [
       'Helmbold, H. B. (1942). Der unverwundene Ellipsenflügel als tragende Wirbelfläche. Jahrbuch der Deutschen Luftfahrtforschung.',
@@ -331,6 +408,7 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
   },
   {
     id: 'resistencia',
+    group: 'agua',
     title: 'Resistencia al avance',
     col: 2,
     row: 2.2,
@@ -342,7 +420,11 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
       },
       {
         h: 'Olas: integral de Michell',
-        body: r`La resistencia por olas de cada casco esbelto se calcula con la integral de Michell (1898) a partir de su semimanga $f(x,z)$ en la flotación de adrizado: $$R_W = \frac{4\rho g^2}{\pi U^2}\int_1^\infty \left(P^2 + Q^2\right)\frac{\lambda^2}{\sqrt{\lambda^2 - 1}}\,d\lambda,$$ $$P + iQ = \iint \frac{\partial f}{\partial x}\, e^{-\lambda^2 k_0 z}\, e^{i\lambda k_0 x}\,dx\,dz,\qquad k_0 = g/U^2 ,$$ integrando con el cambio $\lambda = \cosh t$ para eliminar la singularidad. Se tabula una vez frente a la velocidad y, con escora, se escala con el cuadrado de la relación de volúmenes sumergidos. No se incluye la interferencia entre cascos.`,
+        body: r`La resistencia por olas de cada casco esbelto se calcula con la integral de Michell (1898) a partir de su semimanga $f(x,z)$ en la flotación de adrizado: $$R_W = \frac{4\rho g^2}{\pi U^2}\int_1^\infty \left(P^2 + Q^2\right)\frac{\lambda^2}{\sqrt{\lambda^2 - 1}}\,d\lambda,$$ $$P + iQ = \iint \frac{\partial f}{\partial x}\, e^{-\lambda^2 k_0 z}\, e^{i\lambda k_0 x}\,dx\,dz,\qquad k_0 = g/U^2 ,$$ integrando con el cambio $\lambda = \cosh t$ para eliminar la singularidad. Para el casco central se tabula una vez frente a la velocidad en su flotación de adrizado y, con escora, se escala con el cuadrado de la relación de volúmenes sumergidos. No se incluye la interferencia entre cascos.`,
+      },
+      {
+        h: 'Olas de los patines según su inmersión',
+        body: r`Un patín puede ir seco, rozando el agua o muy hundido según la escora, así que su resistencia por olas no se puede escalar desde la flotación de adrizado (si en adrizado está seco, esa tabla vale cero y el patín nunca haría olas). Por eso cada patín tiene sus propias tablas de Michell para varias alturas de la flotación sobre su quilla, $d_k = \{0;\ 0{,}1;\ 0{,}2;\ 0{,}35;\ 0{,}5;\ 0{,}7;\ 1\}\times D_{patín}$, y en cada condición se interpola bilinealmente en la inmersión $d$ y la velocidad: $$R_{W,patín}(d, V) = (1-w)\,R_W(d_k, V) + w\,R_W(d_{k+1}, V),\qquad w = \frac{d - d_k}{d_{k+1} - d_k}.$$ La inmersión de cada patín (sotavento y barlovento) se calcula a la altura de su centro con la flotación de equilibrio de esa escora. Un patín seco no tiene resistencia, y la del de sotavento crece con la escora.`,
       },
       {
         h: 'Límites',
@@ -356,10 +438,11 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
       'Michell, J. H. (1898). The wave resistance of a ship. Phil. Mag. 45, 106–123.',
       'Tuck, E. O. (1989). The wave resistance formula of J. H. Michell (1898) and its significance to recent research in ship hydrodynamics. J. Austral. Math. Soc. B 30, 365–377.',
     ],
-    validation: r`michell.test.ts: casco Wigley ($B/L = 0{,}1$, $T/L = 0{,}0625$) con coeficiente de olas en $Fn = 0{,}3$ del orden de los valores publicados de Michell ($0{,}5$–$3\cdot10^{-3}$).`,
+    validation: r`michell.test.ts: casco Wigley ($B/L = 0{,}1$, $T/L = 0{,}0625$) con coeficiente de olas en $Fn = 0{,}3$ del orden de los valores publicados de Michell ($0{,}5$–$3\cdot10^{-3}$); y un patín seco en adrizado que, al escorar y mojarse, sí tiene resistencia por olas.`,
   },
   {
     id: 'vpp',
+    group: 'equilibrio',
     title: 'Equilibrio de navegación (VPP)',
     col: 4,
     row: 1.6,
@@ -376,6 +459,12 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
 - Si el momento escorante supera el adrizante máximo, el barco vuelca en esa condición.
 - Al final se comprueba el asiento con el momento de cabeceo del empuje y el francobordo en proa del casco central y del patín de sotavento.`,
       },
+      {
+        h: 'Hipótesis y límites',
+        body: r`- Equilibrio en tres grados de libertad (avance, deriva y escora) más el giro de la vela; el asiento sólo se comprueba al final y el timón va a 0°.
+- Las fuerzas aerodinámicas de la vela se recalculan con la escora: el viento sobre la vela escorada se proyecta con $\cos\varphi$ y la altura de cada franja cambia.
+- Sin olas ni rachas; la racha se estudia aparte con los brazos escorantes.`,
+      },
     ],
     refs: [
       'Kerwin, J. E. (1978). A velocity prediction program for ocean racing yachts. MIT Report 78-11.',
@@ -386,6 +475,7 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
   },
   {
     id: 'estabilidad',
+    group: 'equilibrio',
     title: 'Brazos escorantes y vuelco',
     col: 5,
     row: 0.9,
@@ -397,7 +487,13 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
       },
       {
         h: 'Viento de vuelco',
-        body: r`Sin arrancada y con viento de través, el viento de vuelco es aquel cuyo momento escorante máximo iguala el adrizante máximo. Como el momento escala aproximadamente con $V_T^2$ pero las polares dependen de Re, se itera un punto fijo $$V_{T,k+1} = V_{T,k}\sqrt{\frac{RM_{max}}{M_{esc}(V_{T,k})}}$$ desde 10 m/s. «Trimada» toma la máxima fuerza aerodinámica total orientada de costado (peor caso); «en bandera» la vela a $\alpha = 0$ más la resistencia de cascos y equipos.`,
+        body: r`Sin arrancada y con viento de través, el viento de vuelco es aquel cuyo momento escorante máximo iguala el adrizante máximo. Como el momento escala aproximadamente con $V_T^2$ pero las polares dependen de Re, se itera un punto fijo $$V_{T,k+1} = V_{T,k}\sqrt{\frac{RM_{max}}{M_{esc}(V_{T,k})}}$$ desde 10 m/s. «Trimada» toma la máxima fuerza aerodinámica total orientada de costado (peor caso); «en bandera» la vela a $\alpha = 0$ más la resistencia de cascos y equipos. Ambos se muestran en nudos.`,
+      },
+      {
+        h: 'Cómo leer la gráfica',
+        body: r`- La distancia vertical entre la GZ y el brazo del viento actual en la escora de equilibrio es cero; a su derecha, la zona sombreada es lo que queda de estabilidad.
+- Si la curva de racha corta la GZ antes de su máximo, el barco aguanta la racha escorando más; si no la corta, vuelca.
+- Un trimarán tiene la GZ máxima muy pronto (cuando el patín de sotavento se hunde del todo o sale el casco central): a partir de ahí cada grado de escora quita estabilidad, por eso el diseño debe dejar un margen grande al viento de trabajo.`,
       },
     ],
     refs: [
@@ -409,6 +505,7 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
   },
   {
     id: 'estudios',
+    group: 'estudios',
     title: 'Curvas, sensibilidad y optimización',
     col: 5,
     row: 2.4,
@@ -416,7 +513,7 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
     sections: [
       {
         h: 'Curvas de diseño',
-        body: r`La polar de velocidades resuelve el VPP de 30° a 180° cada 15° para varios vientos. Las curvas de empuje y resistencia resuelven el equilibrio lateral a velocidad impuesta; su cruce es la velocidad de equilibrio. La inmersión de los patines sale de la curva GZ (frente a la escora) y del VPP (frente al viento).`,
+        body: r`La ventana Curvas de diseño agrupa las gráficas por áreas. Aerodinámica: coeficientes del conjunto vela-cola de −4 a 90°, carga en altura, momento en el eje, curva ángulo de cola → α y polares del perfil. Resistencia: componentes apiladas a velocidad impuesta, resolviendo el equilibrio lateral a cada velocidad. VPP: polar de velocidades de 30° a 180° cada 15° para varios vientos (en nudos) e inmersión de los patines frente al viento. Hidrostática: inmersión de los patines frente a la escora, calado, francobordo, GM y KM frente al desplazamiento.`,
       },
       {
         h: 'Sensibilidad',
@@ -425,6 +522,13 @@ El plano imagen (ventana Resolución) añade una copia reflejada de todos los v�
       {
         h: 'Optimización',
         body: r`El optimizador maximiza la velocidad (en la condición actual o la media de varias) con restricciones de escora, viento de vuelco, reserva del patín y margen vela-cola, impuestas como penalizaciones: $$J(\mathbf{x}) = \bar V(\mathbf{x}) - \sum_j \frac{\max(0,\,g_j(\mathbf{x}))}{s_j} - 5\,[\text{vuelca}] .$$ Las variables se normalizan a $[0,1]$ dentro de su rango y se usa el método simplex de Nelder-Mead (reflexión 1, expansión 2, contracción 0,5, encogimiento 0,5), que no necesita derivadas, adecuado para una función con pequeños saltos numéricos. Se detiene por número de evaluaciones o cuando el simplex se reduce por debajo de $10^{-3}$. Es un óptimo local: conviene repetirlo desde otros diseños.`,
+      },
+      {
+        h: 'El ángulo de la vela en la optimización',
+        body: r`Las variables se eligen por grupos (casco central, patines, quilla y bulbo, timón, vela, cola y manejo de la vela). El ángulo de ataque $\alpha$ se puede tratar de dos formas:
+- Como variable de diseño (grupo «Manejo de la vela», de 0 a 90°): un único ángulo fijo para todas las condiciones. Sirve para encontrar el ángulo de trabajo de un rumbo concreto, por ejemplo en pérdida con el viento abierto.
+- Con «Optimizar α en cada condición»: en cada evaluación y cada condición se busca el $\alpha$ de máxima velocidad entre 0 y 90° (como el modo de manejo Optimizar). Es más lento, pero compara los diseños con la vela bien llevada en todos los rumbos.
+Con la cola autoorientable se penaliza la pérdida (punto de trabajo poco fiable); con $\alpha$ impuesto u optimizado se admite.`,
       },
     ],
     refs: [

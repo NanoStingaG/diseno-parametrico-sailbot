@@ -2,7 +2,7 @@ import { applyFixed } from './fixed'
 import { DEG, G, KNOT } from './math'
 import { getPath, setPath } from './path'
 import { panelPolars, sailPolarSet, sailProfilePoints, tailPolarSet, type PolarSet } from './polars'
-import { analyze, buildContext, capsizeWind, hullStatesAt, solveAtSpeed, solveSpeed, type Condition, type Context } from './solver'
+import { alphaGrid, analyze, buildContext, capsizeWind, hullStatesAt, solveAtSpeed, solveSpeed, type Condition, type Context } from './solver'
 import { toView } from './view'
 import { apparentFlow } from './wind'
 import type { Design } from './types'
@@ -16,14 +16,25 @@ function withWind(ctx: Context, tws: number, twa: number): Context {
   return { ...ctx, d: { ...ctx.d, env: { ...ctx.d.env, tws, twa } } }
 }
 
-/** Ángulo de ataque que da la máxima propulsión sin pérdida a una velocidad dada (aproximación rápida). */
+/**
+ * Ángulo de ataque que da la máxima propulsión a una velocidad dada (aproximación rápida, sin escora).
+ * Recorre de 0° a 90°, en pérdida incluida: a rumbos abiertos la vela empuja más a ángulos grandes.
+ */
 function bestAlpha(ctx: Context, V: number): number {
   const flow = apparentFlow(ctx.d.env, V, 0, 0, ctx.freeboard)
   let best = 0
   let bestF = -Infinity
-  for (let a = 0; a <= 24; a += 1.5) {
+  for (const a of alphaGrid(true)) {
     const r = ctx.sail.evaluate(flow, a, 0, 0)
-    if (r.anyStall && a > 3) break
+    if (r.Fx > bestF) {
+      bestF = r.Fx
+      best = a
+    }
+  }
+  // afinado alrededor del mejor
+  for (const a of [best - 2, best - 1, best + 1, best + 2]) {
+    if (a < 0 || a > 90) continue
+    const r = ctx.sail.evaluate(flow, a, 0, 0)
     if (r.Fx > bestF) {
       bestF = r.Fx
       best = a
@@ -66,7 +77,7 @@ export interface DesignCurves {
     drive: { tws: number; values: number[] }[]
     froude: number[]
   }
-  amaVsTws: { twa: number; tws: number[]; heel: number[]; leeward: number[]; windward: number[]; kn: number[]; capsized: boolean[] }
+  amaVsTws: { twa: number; /** nudos */ tws: number[]; heel: number[]; leeward: number[]; windward: number[]; kn: number[]; capsized: boolean[] }
   hydro: { mass: number[]; draft: number[]; freeboard: number[]; gm: number[]; km: number[]; amaShare: number[]; current: number }
   profile: ProfilePolars
 }
@@ -84,7 +95,11 @@ function samplePolar(set: PolarSet, re: number, label: string) {
   const cl: number[] = []
   const cd: number[] = []
   const cm: number[] = []
-  for (let a = -6; a <= 26; a += 0.5) {
+  // hasta 90°: la vela puede trabajar en pérdida a rumbos abiertos (placa plana 2D más allá de la tabla)
+  const grid: number[] = []
+  for (let a = -6; a <= 30; a += 0.5) grid.push(a)
+  for (let a = 32; a <= 90; a += 2) grid.push(a)
+  for (const a of grid) {
     const p = set.at(a, re)
     alpha.push(a)
     cl.push(p.cl)
@@ -119,7 +134,7 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
   const d = applyFixed(input)
   const { ctx } = buildContext(d, true)
   const twaList = [30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180]
-  const total = opts.twsList.length * twaList.length + opts.twsList.length * 12 + 10 + 11
+  const total = opts.twsList.length * twaList.length + 10 + 11
   let done = 0
   const tick = (note: string) => opts.progress?.(++done, total, note)
 
@@ -156,38 +171,27 @@ export function designCurves(input: Design, opts: { twsList: number[]; progress?
   }
   const mode = d.control.mode === 'tail' ? 'tail' : 'alpha'
   const ctl = d.control.mode === 'tail' ? d.tail.angle : base.alpha
-  for (const tws of opts.twsList) {
-    const c2 = withWind(ctx, tws, d.env.twa)
-    const vals: number[] = []
-    let guess: { lambda: number; phi: number; alpha: number } | undefined
-    for (const V of Vs) {
-      const c = solveAtSpeed(c2, V, mode, ctl, guess)
-      guess = { lambda: c.lambda, phi: c.phi, alpha: c.alpha }
-      vals.push(c.drive)
-      tick('Resistencia y empuje')
-    }
-    thrust.drive.push({ tws, values: vals })
-  }
   {
     let guess: { lambda: number; phi: number; alpha: number } | undefined
     for (const V of Vs) {
       const c = solveAtSpeed(ctx, V, mode, ctl, guess)
       guess = { lambda: c.lambda, phi: c.phi, alpha: c.alpha }
       const r = c.resistance
-      thrust.friction.push(r.friction * d.resistanceFactor)
-      thrust.wave.push(r.wave * d.resistanceFactor)
-      thrust.appendages.push(r.appendages * d.resistanceFactor)
-      thrust.induced.push(r.induced * d.resistanceFactor)
+      thrust.friction.push(r.friction)
+      thrust.wave.push(r.wave)
+      thrust.appendages.push(r.appendages)
+      thrust.induced.push(r.induced)
       thrust.total.push(r.hydroTotal)
     }
   }
 
   // Inmersión del patín de sotavento frente al viento real
-  const twsGrid = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15]
+  // vientos en nudos (la tabla guarda nudos)
+  const twsGrid = [2, 4, 6, 8, 10, 12, 15, 20, 25, 30]
   const amaVsTws: DesignCurves['amaVsTws'] = { twa: d.env.twa, tws: [], heel: [], leeward: [], windward: [], kn: [], capsized: [] }
   const amaV = Math.max(ctx.boat.amaVolume, 1e-9)
   for (const tws of twsGrid) {
-    const c = solveMode(withWind(ctx, tws, d.env.twa))
+    const c = solveMode(withWind(ctx, tws * KNOT, d.env.twa))
     const st = hullStatesAt(ctx.curve, c.phi / DEG)
     amaVsTws.tws.push(tws)
     amaVsTws.heel.push(c.phi / DEG)
@@ -255,7 +259,7 @@ export interface Sensitivity {
 export function sensitivity(input: Design, fields: { path: string; label: string }[], step: number, progress?: Progress): Sensitivity {
   const run = (d: Design) => {
     const a = analyze(d, { fast: true, skipCurves: true })
-    return { speed: a.condition.V / KNOT, capsize: a.capsize.trimmed }
+    return { speed: a.condition.V / KNOT, capsize: a.capsize.trimmed / KNOT }
   }
   const total = fields.length * 2 + 1
   let done = 0
@@ -327,13 +331,21 @@ export interface OptSettings {
   /** 'speed': velocidad en la condición actual; 'mean': media en las condiciones de la lista */
   objective: 'speed' | 'mean'
   conditions: { tws: number; twa: number }[]
+  /** minCapsize en nudos */
   constraints: { maxHeel: number; minCapsize: number; minAmaReserve: number; minTailMargin: number }
   maxEvals: number
+  /**
+   * Ángulo de la vela en cada condición: 'design' usa el modo de manejo del diseño; 'optimize' busca en cada
+   * condición el ángulo de ataque (0–90°, pérdida incluida) de máxima velocidad.
+   * Si una de las variables es control.alpha, la vela trabaja a ese ángulo fijo en todas las condiciones.
+   */
+  sailControl?: 'design' | 'optimize'
 }
 
 export interface OptEval {
   speed: number
   heel: number
+  /** nudos */
   capsize: number
   amaReserve: number
   tailMargin: number
@@ -354,6 +366,8 @@ export interface OptProgress {
 /** Evalúa un diseño para el optimizador: velocidad (nudos) y restricciones. */
 export function evaluateDesign(input: Design, s: OptSettings): OptEval {
   const d = applyFixed(input)
+  if (s.variables.some((v) => v.path === 'control.alpha')) d.control.mode = 'alpha'
+  else if (s.sailControl === 'optimize') d.control.mode = 'optimize'
   const { ctx } = buildContext(d, true)
   const conds = s.objective === 'mean' && s.conditions.length > 0 ? s.conditions : [{ tws: d.env.tws, twa: d.env.twa }]
   let sumV = 0
@@ -372,17 +386,19 @@ export function evaluateDesign(input: Design, s: OptSettings): OptEval {
     if (r.capsized) capsized = true
   }
   const speed = sumV / conds.length
-  const cap = capsizeWind(ctx).trimmed
+  // viento de vuelco en nudos
+  const cap = capsizeWind(ctx).trimmed / KNOT
   const amaReserve = ((ctx.boat.amaVolume * d.env.rhoWater) / Math.max(ctx.boat.mass, 1e-9)) * 100
   const k = s.constraints
   let penalty = 0
   penalty += Math.max(0, maxHeel - k.maxHeel) / 5
-  penalty += Math.max(0, k.minCapsize - cap) / 2
+  penalty += Math.max(0, k.minCapsize - cap) / 4
   penalty += Math.max(0, k.minAmaReserve - amaReserve) / 20
   if (d.control.mode === 'tail' && Number.isFinite(minMargin)) penalty += Math.max(0, k.minTailMargin - minMargin) / 5
   if (capsized) penalty += 5
-  // la vela en pérdida en la condición de diseño no es un punto de trabajo aceptable
-  if (sailStall) penalty += 1
+  // con la cola, una raíz en pérdida del equilibrio vela-cola no es un punto de trabajo fiable;
+  // con el ángulo impuesto u optimizado la pérdida se admite (a rumbos abiertos puede ser lo mejor)
+  if (sailStall && d.control.mode === 'tail') penalty += 1
   return {
     speed,
     heel: maxHeel,

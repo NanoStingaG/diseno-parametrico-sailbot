@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
-import { BLOCKS, EDGES, type TheoryBlock } from './theory'
+import { BLOCKS, EDGES, GROUPS, type TheoryBlock, type TheoryGroup } from './theory'
 
 const BW = 168
 const BH = 50
@@ -50,7 +50,7 @@ function Body({ text }: { text: string }) {
 }
 
 export function TheoryWindow() {
-  const [sel, setSel] = useState('vlm')
+  const [sel, setSel] = useState('llt')
   const block = BLOCKS.find((b) => b.id === sel) ?? BLOCKS[0]
   const W = PAD * 2 + 5 * CW + BW
   const H = PAD * 2 + Math.max(...BLOCKS.map((b) => b.row)) * RH + BH
@@ -60,7 +60,15 @@ export function TheoryWindow() {
     <div className="window">
       <section className="card wide">
         <h2>Flujo de cálculo</h2>
-        <p className="hint">Pulsa un bloque para ver su base teórica. Las flechas indican qué resultados alimentan a cada bloque.</p>
+        <p className="hint">Pulsa un bloque para ver su base teórica. Las flechas indican qué resultados alimentan a cada bloque; los colores, el área a la que pertenece.</p>
+        <div className="flow-legend">
+          {(Object.keys(GROUPS) as TheoryGroup[]).map((g) => (
+            <span key={g}>
+              <span className="swatch" style={{ background: GROUPS[g].light, border: `1.5px solid ${GROUPS[g].strong}` }} />
+              {GROUPS[g].name}
+            </span>
+          ))}
+        </div>
         <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="flow" role="group" aria-label="Diagrama del flujo de cálculo">
           <defs>
             <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -80,6 +88,7 @@ export function TheoryWindow() {
           {BLOCKS.map((b) => {
             const p = pos(b)
             const active = b.id === sel
+            const gc = GROUPS[b.group]
             return (
               <g
                 key={b.id}
@@ -91,7 +100,7 @@ export function TheoryWindow() {
                 onClick={() => setSel(b.id)}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSel(b.id)}
               >
-                <rect x={p.x} y={p.y} width={BW} height={BH} rx={8} fill={active ? '#257de0' : related.has(b.id) ? '#e6f0fc' : '#fff'} stroke={active ? '#1757ac' : '#9aa5b1'} strokeWidth={1.5} />
+                <rect x={p.x} y={p.y} width={BW} height={BH} rx={8} fill={active ? gc.strong : gc.light} stroke={gc.strong} strokeWidth={active || related.has(b.id) ? 2.5 : 1.2} />
                 <foreignObject x={p.x + 4} y={p.y + 2} width={BW - 8} height={BH - 4}>
                   <div className={'flow-label' + (active ? ' active' : '')}>{b.title}</div>
                 </foreignObject>
@@ -101,7 +110,10 @@ export function TheoryWindow() {
           })}
         </svg>
       </section>
-      <section className="card wide theory">
+      <section className="card wide theory" style={{ borderTop: `4px solid ${GROUPS[block.group].strong}` }}>
+        <div className="theory-group" style={{ color: GROUPS[block.group].strong }}>
+          {GROUPS[block.group].name}
+        </div>
         <h2>{block.title}</h2>
         <p className="lead">{block.summary}</p>
         {block.sections.map((s) => (

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PolarCurve } from '../core/studies'
 import { SERIES } from './colors'
+import { KNOT } from '../core/math'
 
 /** Polar de velocidades en SVG: ángulo = TWA (0° arriba, viento real), radio = velocidad (nudos). */
 export function SpeedPolar({ curves, title, names, colors }: { curves: PolarCurve[]; title: string; names?: string[]; colors?: string[] }) {
@@ -20,7 +21,7 @@ export function SpeedPolar({ curves, title, names, colors }: { curves: PolarCurv
   }
   const rings: number[] = []
   for (let v = step; v <= top + 1e-9; v += step) rings.push(v)
-  const name = (i: number) => names?.[i] ?? `TWS ${curves[i].tws.toFixed(1)} m/s`
+  const name = (i: number) => names?.[i] ?? `TWS ${(curves[i].tws / KNOT).toFixed(1)} nudos`
   const col = (i: number) => colors?.[i] ?? SERIES[i % SERIES.length]
   return (
     <figure className="view polar">

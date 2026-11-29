@@ -17,13 +17,22 @@ export const RE_GRID = [20000, 30000, 50000, 70000, 100000, 150000, 200000, 3000
 /** Ángulo de mezcla con la placa plana a partir del último punto de la tabla (grados). */
 const BLEND = 8
 
-/** Placa plana a ángulos grandes (Lindenburg): fuerza normal y centro de presión. */
-export function flatPlate(alphaDeg: number, cd0 = 0.02): PolarPoint {
+/**
+ * Placa plana a ángulos grandes (Lindenburg): fuerza normal y centro de presión.
+ * cd90 es el coeficiente de resistencia a 90°: 2,0 en 2D; en un ala finita se reduce con el alargamiento
+ * (Viterna y Corrigan: cd90 ≈ 1,11 + 0,018·AR).
+ */
+export function flatPlate(alphaDeg: number, cd0 = 0.02, cd90 = 2.0): PolarPoint {
   const a = (alphaDeg * Math.PI) / 180
   const s = Math.sin(a)
-  const cn = (2.0 * s) / (0.56 + 0.44 * Math.abs(s))
+  const cn = (cd90 * s) / (0.56 + 0.44 * Math.abs(s))
   const xcp = 0.25 + 0.25 * Math.min(1, Math.abs(a) / (Math.PI / 2))
   return { cl: cn * Math.cos(a), cd: cd0 + Math.abs(cn * s), cm: -cn * (xcp - 0.25), stalled: true }
+}
+
+/** cd a 90° de un ala de alargamiento efectivo AR (Viterna y Corrigan, AR ≤ 50). */
+export function cd90ForAspect(ar: number) {
+  return Math.min(2.0, 1.11 + 0.018 * Math.min(50, Math.max(0, ar)))
 }
 
 interface Table extends PolarTable {
@@ -94,13 +103,13 @@ function lin(xs: number[], ys: number[], x: number) {
   return ys[lo] + t * (ys[hi] - ys[lo])
 }
 
-function tableAt(t: Table, a: number): PolarPoint {
+function tableAt(t: Table, a: number, cd90: number): PolarPoint {
   const stalled = a > t.aClMax || a < t.aClMin
   if (a >= t.aMin && a <= t.aMax) return { cl: lin(t.alpha, t.cl, a), cd: lin(t.alpha, t.cd, a), cm: lin(t.alpha, t.cm, a), stalled }
   const edge = a > t.aMax ? t.aMax : t.aMin
   const w = Math.min(1, Math.abs(a - edge) / BLEND)
   const e = { cl: lin(t.alpha, t.cl, edge), cd: lin(t.alpha, t.cd, edge), cm: lin(t.alpha, t.cm, edge) }
-  const fp = flatPlate(a, Math.min(...t.cd))
+  const fp = flatPlate(a, Math.min(...t.cd), cd90)
   return { cl: (1 - w) * e.cl + w * fp.cl, cd: (1 - w) * e.cd + w * fp.cd, cm: (1 - w) * e.cm + w * fp.cm, stalled: true }
 }
 
@@ -125,12 +134,12 @@ export class PolarSet {
     return [ts[i], ts[i + 1], w]
   }
 
-  /** Coeficientes a un ángulo (grados) y Reynolds, interpolando en log(Re). */
-  at(alphaDeg: number, re: number): PolarPoint {
+  /** Coeficientes a un ángulo (grados) y Reynolds, interpolando en log(Re). cd90: resistencia de placa plana a 90°. */
+  at(alphaDeg: number, re: number, cd90 = 2.0): PolarPoint {
     const [a, b, w] = this.bracket(re)
-    const pa = tableAt(a, alphaDeg)
+    const pa = tableAt(a, alphaDeg, cd90)
     if (w === 0) return pa
-    const pb = tableAt(b, alphaDeg)
+    const pb = tableAt(b, alphaDeg, cd90)
     return {
       cl: (1 - w) * pa.cl + w * pb.cl,
       cd: (1 - w) * pa.cd + w * pb.cd,
@@ -208,21 +217,62 @@ export function externalPolars(polars: Polar2D[]): PolarSet {
   return new PolarSet([...byRe.values()], `Polares cargadas (Re ${res.join(', ')})`, 'external')
 }
 
-/** Perfil de la vela como puntos (el cargado o un NACA 0012). */
-export function sailProfilePoints(d: Design) {
-  return d.sailProfile && d.sailProfile.length > 10 ? d.sailProfile : nacaSymmetric(0.12, 160)
+/** Perfil NACA simétrico de 4 cifras (sin perfil cargado, o con un NACA 00xx). */
+export function isNacaSymmetric(d: Design) {
+  return !d.sailProfile || d.sailProfile.length <= 10 || /naca\s*00\d\d/i.test(d.sail.profileName)
 }
 
-function isNaca0012(d: Design) {
-  return !d.sailProfile || d.sailProfile.length <= 10 || /naca\s*0012/i.test(d.sail.profileName)
+/** Perfil de la vela como puntos (el cargado o un NACA 00xx con el espesor del diseño). */
+export function sailProfilePoints(d: Design) {
+  return isNacaSymmetric(d) ? nacaSymmetric(Math.max(0.02, d.sail.thickness), 160) : d.sailProfile!
+}
+
+const thickCache = new Map<string, PolarSet>()
+
+/**
+ * NACA 00xx de cualquier espesor: tabla XFOIL del NACA 0012 más el efecto del espesor calculado con el
+ * método de paneles 2D con capa límite, Δc(α, Re) = c_paneles(t) − c_paneles(0,12). Así se conserva el
+ * comportamiento de bajo Reynolds de XFOIL (burbuja laminar) y el resultado es continuo en t/c = 0,12.
+ */
+export function thicknessCorrectedPolars(t: number, s: PanelSettings): PolarSet {
+  const key = `${t.toFixed(4)}|${s.panels}|${s.ncrit}|${s.iterations}`
+  const hit = thickCache.get(key)
+  if (hit) return hit
+  const xf = naca0012Xfoil()
+  const pT = panelPolars(nacaSymmetric(t, 160), `NACA 00${Math.round(t * 100)}`, s)
+  const p12 = panelPolars(nacaSymmetric(0.12, 160), 'NACA 0012', s)
+  const alphas: number[] = []
+  for (let a = 0; a <= 20.001; a += 0.5) alphas.push(a)
+  const tables: PolarTable[] = RE_GRID.map((re) => {
+    const cl: number[] = []
+    const cd: number[] = []
+    const cm: number[] = []
+    for (const a of alphas) {
+      const x = xf.at(a, re)
+      const pt = pT.at(a, re)
+      const p0 = p12.at(a, re)
+      cl.push(x.cl + pt.cl - p0.cl)
+      cd.push(Math.max(0.002, x.cd + pt.cd - p0.cd))
+      cm.push(x.cm + pt.cm - p0.cm)
+    }
+    return { re, alpha: alphas, cl, cd, cm }
+  })
+  const set = new PolarSet(tables, `NACA 00${String(Math.round(t * 100)).padStart(2, '0')} · XFOIL del 0012 corregida por espesor (paneles 2D)`, 'xfoil')
+  if (thickCache.size > 8) thickCache.clear()
+  thickCache.set(key, set)
+  return set
 }
 
 /** Polares de la vela según la fuente elegida en la ventana de Resolución. */
 export function sailPolarSet(d: Design): PolarSet {
   const n = d.numeric
+  const ps = { panels: n.foilPanels, ncrit: n.ncrit, iterations: n.couplingIter }
   if (d.sailPolars && d.sailPolars.length > 0 && n.polarSource !== 'panel') return externalPolars(d.sailPolars)
-  if (n.polarSource !== 'panel' && isNaca0012(d)) return naca0012Xfoil()
-  return panelPolars(sailProfilePoints(d), d.sail.profileName || 'Perfil', { panels: n.foilPanels, ncrit: n.ncrit, iterations: n.couplingIter })
+  if (n.polarSource !== 'panel' && isNacaSymmetric(d)) {
+    if (Math.abs(d.sail.thickness - 0.12) < 5e-4) return naca0012Xfoil()
+    return thicknessCorrectedPolars(d.sail.thickness, ps)
+  }
+  return panelPolars(sailProfilePoints(d), d.sail.profileName || 'Perfil', ps)
 }
 
 /** Polares de la cola (NACA 0012). */

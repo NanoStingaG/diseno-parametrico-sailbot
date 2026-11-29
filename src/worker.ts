@@ -62,6 +62,9 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
         if (res.best) {
           for (let i = 0; i < msg.settings.variables.length; i++) bestDesign = setPath(bestDesign, msg.settings.variables[i].path, res.best.values[i])
         }
+        // el modo de manejo de la vela con el que se ha optimizado
+        if (msg.settings.variables.some((v) => v.path === 'control.alpha')) bestDesign = setPath(bestDesign, 'control.mode', 'alpha')
+        else if (msg.settings.sailControl === 'optimize') bestDesign = setPath(bestDesign, 'control.mode', 'optimize')
         const tws = applyFixed(msg.design).env.tws
         post({ type: 'optimize-progress', id: msg.id, progress: res, note: 'Calculando polares de comparación…' })
         const polars = { base: speedPolar(msg.design, tws), best: speedPolar(bestDesign, tws) }

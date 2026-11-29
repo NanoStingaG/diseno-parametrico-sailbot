@@ -105,7 +105,7 @@ export interface MichellTable {
  * Resistencia por olas de un casco esbelto con la integral de Michell, para su flotación
  * en adrizado (nivel de agua waterZ en ejes del barco).
  */
-export function michellTable(h: HullBody, waterZ: number, rho: number, speeds: number[]): MichellTable {
+export function michellTable(h: HullBody, waterZ: number, rho: number, speeds: number[], nt = 240): MichellTable {
   const L = h.shape.L
   let Tmax = 0
   for (let i = 0; i <= 200; i++) {
@@ -125,7 +125,7 @@ export function michellTable(h: HullBody, waterZ: number, rho: number, speeds: n
     const n = Math.max(0.5, h.shape.n)
     return b * Math.pow(Math.max(0, 1 - Math.pow(w, n)), 1 / n)
   }
-  return michellCore(halfBreadth, L, Tmax, rho, speeds)
+  return michellCore(halfBreadth, L, Tmax, rho, speeds, nt)
 }
 
 /** Integral de Michell para una semimanga f(x, profundidad), x de 0 a L. */
@@ -135,6 +135,7 @@ export function michellCore(
   Tmax: number,
   rho: number,
   speeds: number[],
+  NT = 240,
 ): MichellTable {
   const NX = 240
   const NZ = 10
@@ -160,7 +161,6 @@ export function michellCore(
     const k0 = g / (U * U)
     const lmax = Math.min(40, Math.max(3, Math.sqrt(12 / (k0 * Math.max(Tmax * 0.15, 1e-3)))))
     const tmax = Math.acosh(lmax)
-    const NT = 240
     const dt = tmax / NT
     let sum = 0
     for (let j = 0; j <= NT; j++) {
@@ -172,14 +172,23 @@ export function michellCore(
       const decay: number[] = []
       for (let k = 0; k < NZ; k++) decay.push(Math.exp(-lam * lam * k0 * (k + 0.5) * dz))
       const kx = lam * k0
+      // cos y sen de kx·x_i por recurrencia (x_i equiespaciados)
+      let c = Math.cos(kx * xs[0])
+      let sn = Math.sin(kx * xs[0])
+      const cd = Math.cos(kx * dx)
+      const sd = Math.sin(kx * dx)
       for (let i = 0; i < NX; i++) {
         const row = fx[i]
         let s = 0
         for (let k = 0; k < NZ; k++) s += row[k] * decay[k]
-        if (s === 0) continue
-        s *= dz * dx
-        P += s * Math.cos(kx * xs[i])
-        Q += s * Math.sin(kx * xs[i])
+        if (s !== 0) {
+          s *= dz * dx
+          P += s * c
+          Q += s * sn
+        }
+        const c2 = c * cd - sn * sd
+        sn = sn * cd + c * sd
+        c = c2
       }
       sum += w * (P * P + Q * Q) * lam * lam * dt
     }
@@ -187,6 +196,46 @@ export function michellCore(
     return ((4 * rho * g * g) / (Math.PI * U * U)) * sum
   })
   return { speeds, rw }
+}
+
+/**
+ * Resistencia por olas de un patín en función de su inmersión: tablas de Michell a varias alturas de la
+ * flotación sobre su quilla (de seco a la cubierta). Sirve para los dos patines a cualquier escora, también
+ * cuando en adrizado no tocan el agua.
+ */
+export interface AmaWaveTables {
+  /** altura de la flotación sobre el punto más bajo del patín (m) */
+  depths: number[]
+  tables: MichellTable[]
+}
+
+export function amaWaveTables(h: HullBody, rho: number, speeds: number[], fast = false): AmaWaveTables {
+  const L = h.shape.L
+  let top = 0
+  for (let i = 0; i <= 40; i++) {
+    const xl = (i / 40) * L
+    top = Math.max(top, h.keel(xl) + h.D(xl))
+  }
+  const fr = fast ? [0.15, 0.35, 0.6, 1] : [0.1, 0.2, 0.35, 0.5, 0.7, 1]
+  const depths = [0, ...fr.map((f) => f * top)]
+  // tablas más ligeras que la del casco central: la mitad de velocidades y 160 ángulos de ola
+  const sp = speeds.filter((_, i) => i % 2 === 1 || i === speeds.length - 1)
+  const tables = depths.map((dep) => (dep <= 0 ? { speeds: sp, rw: sp.map(() => 0) } : michellTable(h, h.zBase + dep, rho, sp, 160)))
+  return { depths, tables }
+}
+
+/** Rw de un patín con la flotación a una altura depth sobre su quilla y velocidad V (interpolación bilineal). */
+export function amaWaveAt(t: AmaWaveTables, depth: number, V: number): number {
+  const ds = t.depths
+  if (depth <= 0) return 0
+  const n = ds.length
+  const dd = Math.min(depth, ds[n - 1])
+  let k = 0
+  while (k < n - 2 && ds[k + 1] < dd) k++
+  const w = (dd - ds[k]) / Math.max(1e-12, ds[k + 1] - ds[k])
+  const a = interp(t.tables[k].speeds, t.tables[k].rw, V)
+  const b = interp(t.tables[k + 1].speeds, t.tables[k + 1].rw, V)
+  return (1 - w) * a + w * b
 }
 
 export interface HullState {
@@ -208,7 +257,8 @@ export interface ResistanceBreakdown {
 
 /**
  * Resistencia hidrodinámica al avance (N) a velocidad V con el estado de inmersión de cada casco.
- * waveTables: Michell en adrizado; se escala con (volumen actual / volumen en adrizado)².
+ * waveTables: Michell en adrizado del casco central; se escala con (volumen actual / volumen en adrizado)².
+ * ama: tablas de los patines por inmersión y altura de la flotación de cada patín [babor, estribor] sobre su quilla.
  */
 export function resistance(
   boat: Boat,
@@ -217,6 +267,7 @@ export function resistance(
   upright: HullState[],
   waveTables: MichellTable[],
   inducedDrag: number,
+  ama?: { tables: AmaWaveTables; depths: [number, number] },
 ): Omit<ResistanceBreakdown, 'windage' | 'total'> & { hydroTotal: number } {
   const d = boat.design
   const rho = d.env.rhoWater
@@ -234,8 +285,12 @@ export function resistance(
     const deq = Math.sqrt((8 * s.aMax) / Math.PI)
     const ff = bodyFormFactor(deq / Math.max(s.lwl, 1e-3))
     const rf = q * s.wetted * cfITTC(re) * ff
-    const ratio = upright[i].V > 1e-9 ? s.V / upright[i].V : 0
-    const rw = interp(waveTables[i].speeds, waveTables[i].rw, V) * ratio * ratio
+    let rw: number
+    if (i > 0 && ama) rw = amaWaveAt(ama.tables, ama.depths[i - 1], V)
+    else {
+      const ratio = upright[i].V > 1e-9 ? s.V / upright[i].V : 0
+      rw = interp(waveTables[i].speeds, waveTables[i].rw, V) * ratio * ratio
+    }
     friction += rf
     wave += rw
     hulls.push({ name: boat.hulls[i].name, friction: rf, wave: rw, wetted: s.wetted })

@@ -1,5 +1,8 @@
+import { KNOT } from '../core/math'
+
 export type Field =
-  | { kind: 'number'; path: string; label: string; unit?: string; min: number; max: number; step: number; help?: string; sweep?: boolean }
+  /** factor: valor guardado = valor mostrado × factor (p. ej. nudos → m/s); min, max y step van en unidades mostradas */
+  | { kind: 'number'; path: string; label: string; unit?: string; min: number; max: number; step: number; help?: string; sweep?: boolean; factor?: number }
   | { kind: 'bool'; path: string; label: string; help?: string }
   | { kind: 'select'; path: string; label: string; options: { value: string; label: string }[]; help?: string }
 
@@ -10,7 +13,7 @@ export interface Group {
   note?: string
 }
 
-const n = (path: string, label: string, unit: string, min: number, max: number, step: number, help?: string): Field => ({
+const n = (path: string, label: string, unit: string, min: number, max: number, step: number, help?: string): Extract<Field, { kind: 'number' }> => ({
   kind: 'number',
   path,
   label,
@@ -77,8 +80,9 @@ export const GROUPS: Group[] = [
   {
     id: 'sail',
     title: 'Vela rígida',
-    note: 'A ras de cubierta, sin flecha ni torsión. El perfil y las polares se cargan abajo.',
+    note: 'Sin torsión. Con un perfil NACA 00xx el espesor cambia sus polares (tabla XFOIL del 0012 corregida con el método de paneles); un perfil o unas polares propias se cargan abajo.',
     fields: [
+      n('sail.thickness', 'Espesor relativo del perfil (NACA 00xx)', 't/c', 0.06, 0.24, 0.005, 'Sólo con perfiles NACA simétricos; un perfil .dat cargado fija su propio espesor'),
       n('sail.rootChord', 'Cuerda inferior', 'm', 0.05, 1.5, 0.005),
       n('sail.tipChord', 'Cuerda superior', 'm', 0.02, 1.5, 0.005),
       n('sail.height', 'Altura', 'm', 0.2, 4, 0.01),
@@ -101,7 +105,7 @@ export const GROUPS: Group[] = [
     title: 'Viento y manejo de la vela',
     note: 'Viento real a 10 m con perfil logarítmico de mar abierto, entrando por babor.',
     fields: [
-      n('env.tws', 'Viento real (TWS)', 'm/s', 0.5, 25, 0.1),
+      { ...n('env.tws', 'Viento real (TWS)', 'nudos', 1, 50, 0.1), factor: KNOT },
       n('env.twa', 'Ángulo del viento real (TWA)', '°', 20, 180, 1),
       {
         kind: 'select',
@@ -110,11 +114,11 @@ export const GROUPS: Group[] = [
         options: [
           { value: 'tail', label: 'Ángulo de cola (la vela busca su equilibrio)' },
           { value: 'alpha', label: 'Ángulo de ataque impuesto' },
-          { value: 'optimize', label: 'Optimizar velocidad (escora ≤ 20°)' },
+          { value: 'optimize', label: 'Optimizar α para la máxima velocidad (0–90°, también en pérdida)' },
         ],
       },
       n('tail.angle', 'Consigna: ángulo de la cola', '°', -30, 30, 0.5),
-      n('control.alpha', 'Consigna: ángulo de ataque', '°', -20, 25, 0.5),
+      n('control.alpha', 'Consigna: ángulo de ataque', '°', -20, 90, 0.5, 'Ángulos grandes (vela en pérdida) pueden ser los más rápidos con el viento abierto'),
     ],
   },
 ]
@@ -123,13 +127,23 @@ export const GROUPS: Group[] = [
 export const RESOLUTION: Group[] = [
   {
     id: 'vlm',
-    title: 'Vela y cola (VLM)',
+    title: 'Vela y cola (aerodinámica)',
     fields: [
-      n('numeric.sailSpan', 'Paneles de la vela en altura', '', 4, 40, 1),
-      n('numeric.sailChord', 'Paneles de la vela en cuerda', '', 1, 12, 1),
-      n('numeric.tailSpan', 'Paneles de la cola en envergadura', '', 2, 16, 1),
-      n('numeric.tailChord', 'Paneles de la cola en cuerda', '', 1, 8, 1),
-      n('numeric.vlmIter', 'Iteraciones máximas del VLM no lineal', '', 1, 100, 1),
+      {
+        kind: 'select',
+        path: 'numeric.aeroMethod',
+        label: 'Método',
+        help: 'La línea sustentadora es el método de cálculo; el VLM queda para comprobarla',
+        options: [
+          { value: 'llt', label: 'Línea sustentadora no lineal (recomendado)' },
+          { value: 'vlm', label: 'VLM no lineal (verificación)' },
+        ],
+      },
+      n('numeric.sailSpan', 'Franjas de la vela en altura', '', 4, 40, 1),
+      n('numeric.tailSpan', 'Franjas de la cola en envergadura', '', 2, 16, 1),
+      n('numeric.sailChord', 'Paneles de la vela en cuerda (sólo VLM)', '', 1, 12, 1),
+      n('numeric.tailChord', 'Paneles de la cola en cuerda (sólo VLM)', '', 1, 8, 1),
+      n('numeric.vlmIter', 'Iteraciones máximas (Newton de la línea / VLM)', '', 1, 100, 1),
       {
         kind: 'select',
         path: 'numeric.imagePlane',
@@ -152,7 +166,7 @@ export const RESOLUTION: Group[] = [
         path: 'numeric.polarSource',
         label: 'Origen de las polares',
         options: [
-          { value: 'auto', label: 'Automático: cargadas > tabla XFOIL (NACA 0012) > paneles 2D' },
+          { value: 'auto', label: 'Automático: cargadas > XFOIL NACA 0012 (corregida por espesor en otros 00xx) > paneles 2D' },
           { value: 'panel', label: 'Siempre paneles 2D + capa límite (método propio)' },
         ],
       },
@@ -171,3 +185,9 @@ export const RESOLUTION: Group[] = [
 export const SWEEP_FIELDS = GROUPS.flatMap((g) =>
   g.fields.filter((f): f is Extract<Field, { kind: 'number' }> => f.kind === 'number' && !!f.sweep).map((f) => ({ ...f, group: g.title })),
 )
+
+/** Factor entre el valor guardado y el mostrado de un parámetro (1 salvo el viento, en nudos). */
+export function fieldFactor(path: string): number {
+  for (const g of [...GROUPS, ...RESOLUTION]) for (const f of g.fields) if (f.path === path && f.kind === 'number') return f.factor ?? 1
+  return 1
+}

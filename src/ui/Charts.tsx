@@ -14,91 +14,6 @@ export function tailMarginText(c: Condition, mode: string) {
   return `${c.tailMargin.toFixed(1)} % c`
 }
 
-export function ForcesChart({ v }: { v: AnalysisView }) {
-  const c = v.condition
-  const r = c.resistance
-  const data = useMemo<Data[]>(() => {
-    const labels = [
-      'Propulsión de la vela',
-      'Aerodinámica de cascos',
-      ...r.hulls.map((h) => `Fricción ${h.name.toLowerCase()}`),
-      ...r.hulls.map((h) => `Olas ${h.name.toLowerCase()}`),
-      'Quilla, timón y bulbo',
-      'Inducida de quilla y timón',
-    ]
-    const vals = [c.sail.Fx, c.windage.Fx, ...r.hulls.map((h) => -h.friction), ...r.hulls.map((h) => -h.wave), -r.appendages, -r.induced]
-    return [
-      {
-        type: 'bar',
-        orientation: 'h',
-        y: labels,
-        x: vals,
-        marker: { color: vals.map((x) => (x >= 0 ? C1 : C2)) },
-        text: vals.map((x) => x.toFixed(3) + ' N'),
-        textposition: 'outside',
-        cliponaxis: false,
-        hovertemplate: '%{y}: %{x:.3f} N<extra></extra>',
-      },
-    ]
-  }, [c, r])
-  const xr = useMemo(() => {
-    const xs = (data[0] as { x: number[] }).x
-    const lo = Math.min(0, ...xs)
-    const hi = Math.max(0, ...xs)
-    const pad = 0.3 * (hi - lo || 1)
-    return [lo - (lo < 0 ? pad : 0), hi + pad]
-  }, [data])
-  return (
-    <div>
-      <Plot
-        data={data}
-        height={300}
-        layout={{ title: { text: 'Balance longitudinal (N, + hacia proa)' }, margin: { l: 190, r: 20, t: 36, b: 30 }, xaxis: { range: xr }, yaxis: { autorange: 'reversed' }, showlegend: false }}
-      />
-      <table className="table compact">
-        <tbody>
-          <tr>
-            <td>Fuerza lateral vela / agua</td>
-            <td>
-              {c.sail.Fy.toFixed(3)} / {c.side.F.toFixed(3)} N
-            </td>
-          </tr>
-          <tr>
-            <td>Quilla / timón / casco</td>
-            <td>
-              {c.side.Lk.toFixed(2)} / {c.side.Lr.toFixed(2)} / {c.side.Lh.toFixed(2)} N
-            </td>
-          </tr>
-          <tr>
-            <td>Momento escorante / adrizante</td>
-            <td>
-              {c.heelMoment.toFixed(3)} / {c.righting.toFixed(3)} N·m
-            </td>
-          </tr>
-          <tr>
-            <td>Sustentación vela / cola</td>
-            <td>
-              {c.sail.wing.lift.toFixed(3)} / {c.sail.tail.lift.toFixed(3)} N
-            </td>
-          </tr>
-          <tr>
-            <td>Resistencia inducida / de perfil de la vela</td>
-            <td>
-              {c.sail.dragInduced.toFixed(3)} / {c.sail.dragProfile.toFixed(3)} N
-            </td>
-          </tr>
-          <tr>
-            <td>Asiento con el empuje · francobordo proa (casco / patín)</td>
-            <td>
-              {c.pitch.theta.toFixed(2)}° · {c.pitch.bowFreeboard.toFixed(3)} / {c.pitch.amaBowFreeboard.toFixed(3)} m
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
 const CASE_COLORS: Record<string, string> = { actual: C2, gust: C3, max: C4, feather: C5 }
 
 /** Curva GZ con los brazos escorantes superpuestos y el brazo adrizante restante. */
@@ -186,7 +101,7 @@ export function HeelArmChart({ v }: { v: AnalysisView }) {
     <div>
       <Plot
         data={plot.data}
-        height={400}
+        height={470}
         layout={{
           title: { text: 'Curva GZ y brazos escorantes de la vela' },
           xaxis: { title: { text: 'Escora φ (°)' }, range: [0, 90], dtick: 10 },
@@ -265,7 +180,7 @@ export function SailCoefChart({ v, which }: { v: AnalysisView; which: 'CL' | 'CD
   return (
     <Plot
       data={data}
-      height={280}
+      height={300}
       layout={{
         title: { text: which === 'CL' ? 'Sustentación del conjunto vela-cola' : 'Resistencia del conjunto vela-cola' },
         xaxis: { title: { text: 'α (°)' } },
@@ -310,7 +225,7 @@ export function SpanLoadChart({ v }: { v: AnalysisView }) {
   return (
     <Plot
       data={data}
-      height={280}
+      height={300}
       layout={{ title: { text: 'Carga en altura (cl local; rojo = en pérdida)' }, xaxis: { title: { text: 'cl local' } }, yaxis: { title: { text: 'z sobre cubierta (m)' } }, margin: { b: 70 } }}
     />
   )
@@ -329,7 +244,7 @@ export function MomentChart({ v }: { v: AnalysisView }) {
   return (
     <Plot
       data={data}
-      height={280}
+      height={300}
       layout={{ title: { text: 'Momento respecto al eje (N·m, + aumenta α)' }, xaxis: { title: { text: 'α (°)' } }, yaxis: { title: { text: 'N·m' } }, showlegend: false, margin: { b: 44 } }}
     />
   )
@@ -345,7 +260,7 @@ export function TailCurveChart({ v }: { v: AnalysisView }) {
   return (
     <Plot
       data={data}
-      height={280}
+      height={300}
       layout={{ title: { text: 'Ángulo de cola → α de equilibrio' }, xaxis: { title: { text: 'Ángulo de cola (°)' } }, yaxis: { title: { text: 'α (°)' } }, showlegend: false, margin: { b: 44 } }}
     />
   )
@@ -378,7 +293,7 @@ export function SailTable({ v }: { v: AnalysisView }) {
           </td>
         </tr>
         <tr>
-          <td>VLM no lineal</td>
+          <td>{d.numeric.aeroMethod === 'vlm' ? 'VLM no lineal' : 'Línea sustentadora no lineal'}</td>
           <td>
             {c.sail.iterations} iteraciones{c.sail.converged ? '' : ' (sin converger)'}
           </td>

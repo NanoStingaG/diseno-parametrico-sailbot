@@ -1,12 +1,30 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Field, Group } from './params'
 import { NumberField } from './NumberField'
 import { getPath, setPath } from '../core/path'
 import type { Design } from '../core/types'
 
+/** Perfil NACA simétrico (sin perfil cargado o con nombre NACA 00xx): su espesor se puede cambiar. */
+export function isNacaSymmetric(d: Design) {
+  return !d.sailProfile || d.sailProfile.length <= 10 || /naca\s*00\d\d/i.test(d.sail.profileName)
+}
+
 /** Campos que no aplican con el estado actual del diseño. */
 function isDisabled(d: Design, path: string) {
-  return path.startsWith('bulb.') && path !== 'bulb.enabled' && !d.bulb.enabled
+  if (path.startsWith('bulb.') && path !== 'bulb.enabled') return !d.bulb.enabled
+  if (path === 'sail.thickness') return !isNacaSymmetric(d)
+  if (path === 'numeric.sailChord' || path === 'numeric.tailChord') return d.numeric.aeroMethod !== 'vlm'
+  return false
+}
+
+/** Cambios que arrastran otros: el espesor de un NACA 00xx renombra el perfil y descarta sus puntos. */
+function applyField(d: Design, path: string, v: unknown): Design {
+  const out = setPath(d, path, v)
+  if (path === 'sail.thickness') {
+    const t = Number(v)
+    return { ...out, sail: { ...out.sail, profileName: `NACA 00${String(Math.round(t * 100)).padStart(2, '0')}` }, sailProfile: undefined }
+  }
+  return out
 }
 
 /** Campos que se ocultan (consigna del modo de manejo que no está activo). */
@@ -15,20 +33,20 @@ function isHidden(d: Design, path: string) {
 }
 
 export function FieldView({ f, design, onChange }: { f: Field; design: Design; onChange: (d: Design) => void }) {
-  const set = (v: unknown) => onChange(setPath(design, f.path, v))
+  const set = (v: unknown) => onChange(applyField(design, f.path, v))
   if (isHidden(design, f.path)) return null
   if (f.kind === 'number')
     return (
       <NumberField
         label={f.label}
         unit={f.unit}
-        value={Number(getPath(design, f.path))}
+        value={Number(getPath(design, f.path)) / (f.factor ?? 1)}
         min={f.min}
         max={f.max}
         step={f.step}
         help={f.help}
         disabled={isDisabled(design, f.path)}
-        onChange={set}
+        onChange={(v) => set(v * (f.factor ?? 1))}
       />
     )
   if (f.kind === 'bool')
@@ -52,15 +70,48 @@ export function FieldView({ f, design, onChange }: { f: Field; design: Design; o
   )
 }
 
+const OPEN_KEY = 'sailbot-closed-groups'
+
+function readClosed(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}
+
+/** Grupo de parámetros desplegable; recuerda en el navegador los grupos plegados. */
 export function GroupCard({ g, design, onChange, children }: { g: Group; design: Design; onChange: (d: Design) => void; children?: ReactNode }) {
+  const [open, setOpen] = useState(() => !readClosed().includes(g.id))
+  const toggle = (o: boolean) => {
+    setOpen(o)
+    try {
+      const c = new Set(readClosed())
+      if (o) c.delete(g.id)
+      else c.add(g.id)
+      localStorage.setItem(OPEN_KEY, JSON.stringify([...c]))
+    } catch {
+      /* sin almacenamiento */
+    }
+  }
   return (
-    <section className="card">
-      <h2>{g.title}</h2>
+    <details className="card group-card" open={open} onToggle={(e) => toggle((e.currentTarget as HTMLDetailsElement).open)} data-group={g.id}>
+      <summary>
+        <h2>{g.title}</h2>
+        <span className="count">{g.fields.length} parámetros</span>
+      </summary>
       {g.note && <p className="hint">{g.note}</p>}
       {g.fields.map((f) => (
         <FieldView key={f.path} f={f} design={design} onChange={onChange} />
       ))}
       {children}
-    </section>
+    </details>
   )
+}
+
+/** Abre o cierra todos los grupos de una ventana. */
+export function setAllGroups(root: HTMLElement | null, open: boolean) {
+  root?.querySelectorAll('details.group-card').forEach((d) => {
+    ;(d as HTMLDetailsElement).open = open
+  })
 }

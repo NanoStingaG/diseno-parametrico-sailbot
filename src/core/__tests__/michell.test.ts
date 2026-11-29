@@ -18,3 +18,21 @@ it('Michell: casco Wigley (B/L=0.1, T/L=0.0625)', () => {
   expect(cw[2]).toBeGreaterThan(0.5e-3)
   expect(cw[2]).toBeLessThan(3e-3)
 })
+
+it('patín seco en adrizado: al escorar y sumergirse genera resistencia por olas', async () => {
+  const { analyze } = await import('../solver')
+  const { defaultDesign } = await import('../defaults')
+  const d = defaultDesign()
+  d.ama.z = 0.13
+  d.env.tws = 6
+  d.control.mode = 'alpha'
+  d.control.alpha = 8
+  const a = analyze(d, { skipCurves: true })
+  // en adrizado los patines no tocan el agua
+  expect(a.upright.hulls[1].V + a.upright.hulls[2].V).toBeLessThan(1e-9)
+  const c = a.condition
+  const lee = c.phi > 0 ? c.resistance.hulls[2] : c.resistance.hulls[1]
+  // escorado, el patín de sotavento se moja y hace olas
+  expect(lee.wetted).toBeGreaterThan(0)
+  expect(lee.wave).toBeGreaterThan(0)
+}, 60000)
