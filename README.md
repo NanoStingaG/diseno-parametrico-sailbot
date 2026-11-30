@@ -21,7 +21,7 @@ ventanas, y cada número del panel de resultados explica qué es al pasar el rat
   por componentes, VPP (polar de velocidades e inmersión de los patines frente al viento), hidrostática
   (patines frente a la escora, calado, francobordo, GM y KM) y sensibilidad (tornado).
 - **Parámetros**: los parámetros de diseño en grupos desplegables (casco, patines, quilla y bulbo, timón, vela
-  con el espesor del perfil NACA 00xx, cola, viento y manejo de la vela), la carga del perfil `.dat` y de
+  con el espesor del perfil NACA 00xx; quilla y timón con su perfil NACA 00xx, NACA 63A-0xx o `.dat`, espesor y flecha, cola, viento y manejo de la vela), la carga del perfil `.dat` y de
   varias polares (XFOIL o CSV, una por Reynolds).
 - **Centro de gravedad**: todas las partidas de peso, con su posición en perfil y planta (área de cada punto
   proporcional a su masa). Vela, cola, contrapeso y bulbo se colocan solos. El CG que sale de aquí es el que
@@ -49,7 +49,8 @@ Los valores por defecto son de ejemplo: sustitúyelos por los del barco real.
   en pérdida y hasta 90°. Equilibrio de momentos vela-cola y margen estático. El VLM no lineal queda como
   verificación.
 - **Hidrostática**: integración por secciones, equilibrio en calado y asiento a cada escora, curva GZ hasta 90°.
-- **Agua**: fuerza lateral de quilla, timón y casco (Helmbold y cuerpo esbelto); fricción ITTC-57 con factor de
+- **Agua**: fuerza lateral de quilla, timón y casco: los apéndices con la pendiente de DATCOM (flecha y pendiente
+  2D del perfil) y la polar de su perfil para la pérdida y la resistencia de perfil; el casco como cuerpo esbelto; fricción ITTC-57 con factor de
   forma, olas con la integral de Michell (en los patines, según su inmersión real a cada escora) y
   resistencia inducida.
 - **Equilibrio (VPP)**: velocidad a la que la propulsión iguala la resistencia, con escora, deriva y vela en

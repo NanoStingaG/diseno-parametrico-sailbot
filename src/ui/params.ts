@@ -25,7 +25,20 @@ const n = (path: string, label: string, unit: string, min: number, max: number, 
   sweep: true,
 })
 
-/** Parámetros de diseño (ventana Parámetros): 34 en total. */
+/** Perfil de quilla o timón: familia NACA o perfil .dat cargado. */
+const FAMILY = (path: string): Field => ({
+  kind: 'select',
+  path,
+  label: 'Perfil',
+  help: 'La serie 63A es la habitual en las orzas del WRSC (NACA 63A010). Un .dat se carga con el botón de abajo',
+  options: [
+    { value: 'naca00', label: 'NACA 00xx (4 cifras simétrico)' },
+    { value: 'naca63a', label: 'NACA 63A-0xx' },
+    { value: 'custom', label: 'Perfil cargado (.dat)' },
+  ],
+})
+
+/** Parámetros de diseño (ventana Parámetros): 40 en total. */
 export const GROUPS: Group[] = [
   {
     id: 'hull',
@@ -56,8 +69,11 @@ export const GROUPS: Group[] = [
   {
     id: 'keel',
     title: 'Quilla y bulbo',
-    note: 'Perfil NACA 0012 sin flecha. El diámetro del bulbo sale de su masa (plomo) y su longitud.',
+    note: 'El perfil (NACA 00xx, NACA 63A-0xx o un .dat) y su espesor cambian la sustentación, la pérdida, la resistencia y el volumen; la flecha inclina la quilla hacia popa. El diámetro del bulbo sale de su masa (plomo) y su longitud.',
     fields: [
+      FAMILY('keel.family'),
+      n('keel.thickness', 'Espesor relativo del perfil', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA; un perfil .dat cargado fija su propio espesor'),
+      n('keel.sweep', 'Flecha del 1/4 de cuerda (hacia popa)', '°', -10, 60, 1, 'Positiva hacia popa: la punta queda detrás de la raíz'),
       n('keel.span', 'Calado de la quilla', 'm', 0.05, 1.2, 0.005),
       n('keel.rootChord', 'Cuerda en la raíz', 'm', 0.02, 0.6, 0.005),
       n('keel.tipChord', 'Cuerda en la punta', 'm', 0.02, 0.6, 0.005),
@@ -70,8 +86,11 @@ export const GROUPS: Group[] = [
   {
     id: 'rudder',
     title: 'Timón',
-    note: 'Pala rectangular con perfil NACA 0012.',
+    note: 'Pala rectangular. El perfil y la flecha se eligen como en la quilla.',
     fields: [
+      FAMILY('rudder.family'),
+      n('rudder.thickness', 'Espesor relativo del perfil', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA; un perfil .dat cargado fija su propio espesor'),
+      n('rudder.sweep', 'Flecha del 1/4 de cuerda (hacia popa)', '°', -10, 45, 1),
       n('rudder.span', 'Envergadura', 'm', 0.05, 0.6, 0.005),
       n('rudder.rootChord', 'Cuerda', 'm', 0.02, 0.3, 0.005),
       n('rudder.x', 'Posición del 1/4 de cuerda', 'm', -0.3, 3, 0.01),

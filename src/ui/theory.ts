@@ -65,12 +65,12 @@ export const BLOCKS: TheoryBlock[] = [
     sections: [
       {
         h: 'Qué entra',
-        body: r`El diseño se describe con 34 parámetros (ventana Parámetros): 7 del casco central, 5 de los patines, 7 de quilla y bulbo, 3 del timón, 5 de la vela, 3 de la cola y la condición de viento con el modo de manejo de la vela y su consigna. Las partidas de peso están en la ventana Centro de gravedad y los parámetros numéricos en la ventana Resolución.
+        body: r`El diseño se describe con 40 parámetros (ventana Parámetros): 7 del casco central, 5 de los patines, 10 de quilla y bulbo (con el perfil, su espesor y la flecha), 6 del timón (también con perfil, espesor y flecha), 5 de la vela, 3 de la cola y la condición de viento con el modo de manejo de la vela y su consigna. Las partidas de peso están en la ventana Centro de gravedad y los parámetros numéricos en la ventana Resolución.
 
 Antes de cualquier cálculo, la función applyFixed impone los valores que ya no se editan, de forma que un diseño antiguo (JSON o enlace) se calcula igual que uno nuevo:
 - Cascos simétricos proa-popa (valores en 3L/4 iguales a L/4) y sección con exponente $n = 2$ (semielipse).
 - Patines definidos por volumen: su manga y calado se escalan con un único factor $s$ hasta que el volumen total del patín es el elegido (bisección sobre $s$).
-- Quilla y timón con perfil NACA 0012 ($t/c = 0{,}12$), sin flecha; timón rectangular.
+- Quilla y timón con perfil a elegir: NACA 00xx, NACA 63A-0xx (el NACA 63A010 de las orzas del WRSC) o un .dat cargado; espesor y flecha del 1/4 de cuerda editables; timón rectangular.
 - Bulbo centrado bajo la punta de la quilla. Su diámetro sale de la masa de plomo y la longitud, tratándolo como un esferoide prolato: $$V_b = \frac{m_b}{\rho_{Pb}} = \frac{\pi}{6} L_b D_b^2 \;\Rightarrow\; D_b = \sqrt{\frac{6\, m_b}{\pi\, \rho_{Pb}\, L_b}},\qquad \rho_{Pb} = 11\,340\ \mathrm{kg/m^3}.$$
 - Vela a ras de cubierta, sin flecha ni torsión; cola NACA 0012 con su pie a 0,30 m sobre la cubierta.
 - Atmósfera y mar: $\rho_{aire} = 1{,}225$, $\rho_{agua} = 1025\ \mathrm{kg/m^3}$, $\nu_{aire} = 1{,}5\cdot10^{-5}$, $\nu_{agua} = 1{,}19\cdot10^{-6}\ \mathrm{m^2/s}$; perfil de viento logarítmico con $z_{ref} = 10$ m y $z_0 = 0{,}2$ mm.
@@ -110,7 +110,7 @@ La sección bajo la flotación de diseño es una superelipse de semimanga $b = B
       },
       {
         h: 'Apéndices',
-        body: r`Quilla y timón son alas trapeciales con perfil NACA 0012. Superficie $S = \tfrac{1}{2}(c_r + c_t)\,b$. El área de una sección NACA de 4 cifras simétrica es $A \approx 0{,}685\,t\,c^2$, que integrada en envergadura da el volumen sumergido y su centro. La superficie mojada se toma como $2{,}04\,S$ (las dos caras más la curvatura del perfil). El bulbo es un esferoide prolato de superficie $$S_b = 2\pi b^2\left(1 + \frac{a}{b\,e}\arcsin e\right),\quad e = \sqrt{1 - b^2/a^2},\ a = L_b/2,\ b = D_b/2.$$`,
+        body: r`Quilla y timón son alas trapeciales con el 1/4 de cuerda inclinado hacia popa el ángulo de flecha $\Lambda$: la punta queda $b\tan\Lambda$ detrás de la raíz. Superficie $S = \tfrac{1}{2}(c_r + c_t)\,b$. El área de la sección sale del contorno del perfil elegido, $A = a_s\,c^2$ (para un NACA de 4 cifras simétrico $a_s \approx 0{,}685\,t$), y se integra en envergadura para el volumen sumergido y su centro. La superficie mojada es el perímetro del perfil por la superficie, $p_s\,S$ ($p_s \approx 2{,}03$ con $t/c = 0{,}12$). El NACA 63A-0xx usa las ordenadas del 63A010 de Abbott y von Doenhoff escaladas con el espesor, con el último 20 % recto y borde de salida de espesor finito. El bulbo es un esferoide prolato de superficie $$S_b = 2\pi b^2\left(1 + \frac{a}{b\,e}\arcsin e\right),\quad e = \sqrt{1 - b^2/a^2},\ a = L_b/2,\ b = D_b/2.$$`,
       },
       {
         h: 'Vela y cola',
@@ -382,29 +382,32 @@ La resistencia de placa plana a 90° depende del alargamiento: un perfil 2D lleg
     title: 'Fuerzas laterales del agua',
     col: 2,
     row: 1.1,
-    summary: 'Quilla, timón y casco como alas de alargamiento bajo; downwash de la quilla sobre el timón.',
+    summary: 'Quilla y timón con la polar de su perfil y la flecha (pérdida incluida), casco de cuerpo esbelto; downwash de la quilla sobre el timón.',
     sections: [
       {
         h: 'Sustentación de los apéndices',
-        body: r`Quilla y timón se tratan como alas con el casco como plano imagen (alargamiento efectivo doble, $AR = 2b^2/S$), con la pendiente de Helmbold para alargamiento bajo: $$C_{L\alpha} = \frac{2\pi\,AR}{2 + \sqrt{AR^2 + 4}} .$$ El ángulo de ataque efectivo con escora es $\alpha_k = \arctan(\tan\lambda\cos\varphi)$. El timón trabaja en el downwash de la quilla, $\alpha_r = \alpha_k(1 - \varepsilon)$ con $\varepsilon = 2C_{L\alpha,k}/(\pi AR_k)$ (máximo 0,6). El casco aporta una fuerza lateral de cuerpo esbelto con área $L\,T$ y pendiente $\pi T/L$ (Jones). La resistencia inducida de quilla y timón es $D_i = L^2/(q\,\pi\,AR\,e\,S)$ con $e = 0{,}9$.`,
+        body: r`Quilla y timón se tratan como alas con el casco como plano imagen (alargamiento efectivo doble, $AR = 2b^2/S$). La pendiente 3D es la de DATCOM (Polhamus), que añade la flecha $\Lambda$ y la pendiente 2D real del perfil $a_0$ a la de Helmbold: $$C_{L\alpha} = \frac{2\pi\,AR}{2 + \sqrt{\dfrac{AR^2\,(1 + \tan^2\Lambda)}{\kappa^2} + 4}},\qquad \kappa = \frac{a_0}{2\pi},$$ con $a_0$ la pendiente de la polar del perfil entre −4° y 4° al Reynolds de la orza, $Re = V\bar c/\nu$. Sin flecha y con $\kappa = 1$ es la fórmula de Helmbold. Para pasar de la parte lineal a la pérdida se usa la teoría de la flecha simple: la sección normal al 1/4 de cuerda trabaja a $$\alpha_n = \frac{C_{L\alpha}\,\alpha}{a_0\cos\Lambda},\qquad C_L = \cos\Lambda\; c_l(\alpha_n, Re),$$ que en la parte lineal da $C_L = C_{L\alpha}\alpha$ y más allá sigue la polar 2D del perfil (pérdida y placa plana). Así la flecha baja la pendiente y el $C_{L,max}$ ($\propto\cos\Lambda$) y aleja el centro de presión hacia popa. Las polares son las del perfil elegido: tabla XFOIL corregida por espesor para el NACA 00xx y el método de paneles 2D con capa límite para el 63A y los perfiles cargados. El ángulo de ataque efectivo con escora es $\alpha_k = \arctan(\tan\lambda\cos\varphi)$. El timón trabaja en el downwash de la quilla, $\alpha_r = \alpha_k - \varepsilon$ con $\varepsilon = 2C_{L,k}/(\pi AR_k)$ (como mucho 0,6 $\alpha_k$). El casco aporta una fuerza lateral de cuerpo esbelto con área $L\,T$ y pendiente $\pi T/L$ (Jones). La resistencia inducida de quilla y timón es $D_i = L^2/(q\,\pi\,AR\,e\,S)$ con $e = 0{,}9$, y la de perfil crece con la sustentación como en la polar: $\Delta D_p = q\,S\,[c_d(\alpha_n) - c_d(0)]$, que se suma a la de fricción ITTC con factor de forma.`,
       },
       {
         h: 'Uso en el equilibrio',
-        body: r`La fuerza lateral total del agua debe igualar la lateral aerodinámica; de ahí sale la deriva $\lambda$. El centro de resistencia lateral (CLR) es la media ponderada de los centros de presión (a 0,42 de la envergadura de cada apéndice) y da el brazo del momento escorante. Los patines no aportan fuerza lateral.`,
+        body: r`La fuerza lateral total del agua debe igualar la lateral aerodinámica; de ahí sale la deriva $\lambda$, buscando el primer cruce en un barrido de la deriva y afinándolo por bisección (la polar no es monótona a bajo Reynolds ni tras la pérdida). Si ni a la deriva de máxima fuerza lateral se alcanza, el resultado se marca como error: quilla y timón en pérdida. El centro de resistencia lateral (CLR) es la media ponderada de los centros de presión (a 0,42 de la envergadura de cada apéndice) y da el brazo del momento escorante. Los patines no aportan fuerza lateral.`,
       },
       {
         h: 'Hipótesis y límites',
         body: r`- Con escora la quilla se inclina y sólo la componente horizontal de su sustentación equilibra la vela; la vertical se desprecia frente al peso.
-- Las fórmulas de alargamiento bajo dejan de valer cerca de la pérdida de la quilla (deriva de más de 8–10°); en ese caso el barco está muy por encima de su punto de trabajo y se avisa.
+- La pérdida 3D se estima con la polar 2D y la flecha simple, sin la pérdida progresiva desde la punta ni el efecto de la superficie libre; se avisa cuando la quilla o el timón pasan del $c_{l,max}$ de su polar.
+- La flecha sólo cambia la pendiente, la pérdida y la posición del centro de presión; no se modela la sustentación vertical de una orza inclinada ni el posible enganche de algas.
 - No se modela la superficie libre sobre la quilla (válido con la quilla bien sumergida, $Fn_{h} < 1$).`,
       },
     ],
     refs: [
       'Helmbold, H. B. (1942). Der unverwundene Ellipsenflügel als tragende Wirbelfläche. Jahrbuch der Deutschen Luftfahrtforschung.',
+      'Abbott, I. H. y von Doenhoff, A. E. (1959). Theory of Wing Sections. Dover (ordenadas del NACA 63A010).',
+      'Finck, R. D. (1978). USAF Stability and Control DATCOM, sección 4.1.3.2 (pendiente de sustentación con flecha).',
       'Jones, R. T. (1946). Properties of low-aspect-ratio pointed wings at speeds below and above the speed of sound. NACA Report 835.',
       'Whicker, L. F. y Fehlner, L. F. (1958). Free-stream characteristics of a family of low-aspect-ratio all-movable control surfaces. DTMB Report 933.',
     ],
-    validation: r`La fórmula de Helmbold coincide con la teoría de línea sustentadora para alargamiento grande y con la de ala esbelta ($\pi AR/2$) para alargamiento pequeño; el test del solver comprueba que la deriva resultante es positiva y pequeña.`,
+    validation: r`Sin flecha y con $a_0 = 2\pi$ la pendiente es la de Helmbold, que coincide con la línea sustentadora para alargamiento grande y con la de ala esbelta ($\pi AR/2$) para alargamiento pequeño. Los tests comprueban que la flecha baja la pendiente, que en la parte lineal $C_L = C_{L\alpha}\alpha$, que tras la pérdida $C_L$ no pasa de $\cos\Lambda\,c_{l,max}$ y que la flecha lo baja, que la deriva calculada reproduce la fuerza pedida y que el espesor del 63A010 es del 10 % a un 35 % de la cuerda.`,
   },
   {
     id: 'resistencia',
@@ -416,7 +419,7 @@ La resistencia de placa plana a 90° depende del alargamiento: un perfil 2D lleg
     sections: [
       {
         h: 'Fricción y forma',
-        body: r`Para cada casco con su estado de inmersión real a la escora de equilibrio (superficie mojada $S$, eslora en la flotación $L_{WL}$, sección máxima $A_x$): $$R_F = \tfrac12\rho V^2 S\, C_F(Re)\,(1 + k),\qquad C_F = \frac{0{,}075}{(\log_{10}Re - 2)^2},\qquad Re = \frac{V L_{WL}}{\nu},$$ con el factor de forma de Hoerner para cuerpos esbeltos $1 + k = 1 + 1{,}5(d/L)^{3/2} + 7(d/L)^3$, donde $d = \sqrt{8A_x/\pi}$ es el diámetro equivalente de la sección sumergida máxima. Quilla, timón y bulbo usan su cuerda o longitud y el factor de forma de perfil $1 + 2t/c + 60(t/c)^4$.`,
+        body: r`Para cada casco con su estado de inmersión real a la escora de equilibrio (superficie mojada $S$, eslora en la flotación $L_{WL}$, sección máxima $A_x$): $$R_F = \tfrac12\rho V^2 S\, C_F(Re)\,(1 + k),\qquad C_F = \frac{0{,}075}{(\log_{10}Re - 2)^2},\qquad Re = \frac{V L_{WL}}{\nu},$$ con el factor de forma de Hoerner para cuerpos esbeltos $1 + k = 1 + 1{,}5(d/L)^{3/2} + 7(d/L)^3$, donde $d = \sqrt{8A_x/\pi}$ es el diámetro equivalente de la sección sumergida máxima. Quilla, timón y bulbo usan su cuerda o longitud y el factor de forma de perfil $1 + 2t/c + 60(t/c)^4$ con el espesor del perfil elegido. A la quilla y el timón se les suma la resistencia de perfil debida a la sustentación, $q\,S\,[c_d(\alpha_n) - c_d(0)]$, de la polar de su perfil (crece mucho en pérdida).`,
       },
       {
         h: 'Olas: integral de Michell',

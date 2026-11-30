@@ -1,7 +1,7 @@
 import { applyFixed } from './fixed'
 import { DEG, G, KNOT } from './math'
 import { getPath, setPath } from './path'
-import { panelPolars, sailPolarSet, sailProfilePoints, tailPolarSet, type PolarSet } from './polars'
+import { appendagePolarSet, panelPolars, sailPolarSet, sailProfilePoints, tailPolarSet, type PolarSet } from './polars'
 import { alphaGrid, analyze, buildContext, capsizeWind, hullStatesAt, solveAtSpeed, solveSpeed, type Condition, type Context } from './solver'
 import { toView } from './view'
 import { apparentFlow } from './wind'
@@ -127,6 +127,16 @@ export function profilePolars(input: Design, V = 1): ProfilePolars {
     curves.push(samplePolar(pan, sailRe, 'Vela · paneles 2D (comparación)'))
   }
   curves.push(samplePolar(tail, tailRe, `Cola · ${tail.kind === 'panel' ? 'paneles 2D' : 'XFOIL'}`))
+  // quilla y timón en el agua, a la velocidad del barco
+  const Vw = Math.max(0.3, V)
+  for (const [w, name] of [
+    ['keel', 'Quilla'],
+    ['rudder', 'Timón'],
+  ] as const) {
+    const f = d[w]
+    const set = appendagePolarSet(d, w)
+    curves.push(samplePolar(set, (Vw * 0.5 * (f.rootChord + f.tipChord)) / d.env.nuWater, `${name} · ${f.profileName}`))
+  }
   return { sailLabel: sail.label, tailLabel: tail.label, sailRe, tailRe, curves }
 }
 

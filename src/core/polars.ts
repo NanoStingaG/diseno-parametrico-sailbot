@@ -1,6 +1,6 @@
 import { NACA0012_XFOIL, type PolarTable } from './data/naca0012'
 import { Foil2D } from './foil2d'
-import { nacaSymmetric } from './profile'
+import { appendageProfile, nacaSymmetric } from './profile'
 import type { Design, Polar2D } from './types'
 
 export interface PolarPoint {
@@ -280,4 +280,19 @@ export function tailPolarSet(d: Design): PolarSet {
   const n = d.numeric
   if (n.polarSource === 'panel') return panelPolars(nacaSymmetric(0.12, 160), 'NACA 0012', { panels: n.foilPanels, ncrit: n.ncrit, iterations: n.couplingIter })
   return naca0012Xfoil()
+}
+
+/**
+ * Polares del perfil de la quilla o del timón: NACA 00xx con la tabla XFOIL (corregida por espesor),
+ * NACA 63A-0xx y perfiles cargados con el método de paneles 2D con capa límite.
+ */
+export function appendagePolarSet(d: Design, which: 'keel' | 'rudder'): PolarSet {
+  const f = d[which]
+  const n = d.numeric
+  const ps = { panels: n.foilPanels, ncrit: n.ncrit, iterations: n.couplingIter }
+  if (f.family === 'naca00' && n.polarSource !== 'panel') {
+    if (Math.abs(f.thickness - 0.12) < 5e-4) return naca0012Xfoil()
+    return thicknessCorrectedPolars(f.thickness, ps)
+  }
+  return panelPolars(appendageProfile(f, 80), f.profileName || 'Perfil', ps)
 }

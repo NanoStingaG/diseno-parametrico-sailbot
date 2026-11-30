@@ -1,6 +1,7 @@
 import { makeHull, scaleShapeToVolume, hullTotalVolume, type HullBody } from './hull'
 import type { Design, FoilAppendage } from './types'
 import { DEG } from './math'
+import { appendageProfile, sectionProperties } from './profile'
 
 export interface FixedVolume {
   name: string
@@ -22,6 +23,12 @@ export interface FoilGeom {
   span: number
   area: number
   thickness: number
+  /** Flecha del 1/4 de cuerda (grados) */
+  sweep: number
+  /** Nombre del perfil */
+  profileName: string
+  /** Área de la sección por c² */
+  sectionArea: number
   /** Profundidad del centro de presión (z) */
   zCP: number
   wetted: number
@@ -69,7 +76,8 @@ function foilGeom(name: string, f: FoilAppendage, rootZ: number): FoilGeom {
   const tipZ = rootZ - f.span
   const cm = 0.5 * (f.rootChord + f.tipChord)
   const area = cm * f.span
-  // área de sección NACA 4 cifras simétrico ≈ 0.685 t c²
+  // área y perímetro de la sección del perfil elegido (NACA 4 cifras: ≈ 0,685 t c²)
+  const sec = sectionProperties(appendageProfile(f, 80))
   const N = 20
   let V = 0
   let Vx = 0
@@ -77,7 +85,7 @@ function foilGeom(name: string, f: FoilAppendage, rootZ: number): FoilGeom {
   for (let i = 0; i < N; i++) {
     const s = (i + 0.5) / N
     const c = f.rootChord + s * (f.tipChord - f.rootChord)
-    const A = 0.685 * f.thickness * c * c
+    const A = sec.area * c * c
     const xqc = f.x + s * (tipX - f.x)
     const xc = xqc + 0.25 * c - 0.42 * c
     const z = rootZ - s * f.span
@@ -99,8 +107,11 @@ function foilGeom(name: string, f: FoilAppendage, rootZ: number): FoilGeom {
     span: f.span,
     area,
     thickness: f.thickness,
+    sweep: f.sweep,
+    profileName: f.profileName,
+    sectionArea: sec.area,
     zCP,
-    wetted: 2.04 * area,
+    wetted: sec.perimeter * area,
     volume: V,
     cx: V > 0 ? Vx / V : f.x,
     cz: V > 0 ? Vz / V : rootZ,
