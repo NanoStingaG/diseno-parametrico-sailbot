@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Data, Layout } from 'plotly.js'
 import { Plot } from './Plot'
 import { SpeedPolar } from './SpeedPolar'
-import { ProfilePolarCharts } from './ProfileCharts'
+import { ProfilePolarCharts, ProfileShapesChart } from './ProfileCharts'
 import type { DesignCurves, Sensitivity } from '../core/studies'
 import type { AnalysisView } from '../core/view'
 import { C1, C2, C3, C4, C5 } from './colors'
@@ -103,6 +103,13 @@ export function CurvesWindow(props: {
           <h2>Polares del perfil a los Reynolds de trabajo</h2>
           {curves ? <ProfilePolarCharts p={curves.profile} /> : waiting}
         </div>
+        {view && (
+          <div className="card">
+            <h2>Forma de los perfiles</h2>
+            <ProfileShapesChart d={view.design} />
+            <p className="hint">Contornos con la cuerda de cada uno escalada a 1 y la misma escala en los dos ejes, para comparar espesor, posición del espesor máximo y borde de salida.</p>
+          </div>
+        )}
       </Group>
 
       <div className="group-row">
