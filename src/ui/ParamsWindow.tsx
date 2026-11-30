@@ -4,7 +4,7 @@ import { GroupCard, setAllGroups } from './Fields'
 import { Results } from './Results'
 import type { AnalysisView } from '../core/view'
 import type { Design, Polar2D } from '../core/types'
-import { appendageProfile, nacaSymmetric, parsePolarCsv, parseSelig } from '../core/profile'
+import { nacaSymmetric, parsePolarCsv, parseSelig } from '../core/profile'
 import { isNacaSymmetric } from './Fields'
 
 export function ParamsWindow({ design, onChange, view, busy }: { design: Design; onChange: (d: Design) => void; view: AnalysisView | null; busy: boolean }) {
@@ -166,14 +166,10 @@ export function ProfileLoader({ design, onChange }: { design: Design; onChange: 
   )
 }
 
-/** Perfil de la quilla o del timón: dibujo de la sección y carga de un .dat. */
+/** Perfil de la quilla o del timón: nombre y carga de un .dat (el dibujo está en Curvas de diseño). */
 export function AppendageProfileLoader({ which, design, onChange }: { which: 'keel' | 'rudder'; design: Design; onChange: (d: Design) => void }) {
   const [msg, setMsg] = useState('')
   const f = design[which]
-  const pts = appendageProfile(f, 40)
-  const W = 220
-  const H = Math.max(24, Math.min(70, W * (Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) + 12))
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(6 + p.x * (W - 12)).toFixed(1)},${(H / 2 - p.y * (W - 12)).toFixed(1)}`).join(' ') + ' Z'
   const where = which === 'keel' ? 'la quilla' : 'el timón'
   return (
     <div className="loader">
@@ -182,10 +178,6 @@ export function AppendageProfileLoader({ which, design, onChange }: { which: 'ke
           Perfil de {where}: <b>{f.profileName}</b> (t/c {(f.thickness * 100).toFixed(1)} %{f.sweep ? `, flecha ${f.sweep.toFixed(0)}°` : ''})
         </span>
       </div>
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Sección de ${where}`}>
-        <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="currentColor" opacity={0.2} />
-        <path d={path} fill="#e4e7eb" stroke="#3e4c59" strokeWidth={1} />
-      </svg>
       <div className="loader-row">
         <label className="btn small">
           Cargar perfil .dat

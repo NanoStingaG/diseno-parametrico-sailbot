@@ -3,6 +3,8 @@ import type { Data } from 'plotly.js'
 import { Plot } from './Plot'
 import type { ProfilePolars } from '../core/studies'
 import { SERIES } from './colors'
+import type { Design } from '../core/types'
+import { appendageProfile, nacaSymmetric } from '../core/profile'
 
 /** Polares 2D del perfil a los Reynolds de trabajo: cl(α), cd(cl) y cm(α). */
 export function ProfilePolarCharts({ p }: { p: ProfilePolars }) {
@@ -33,5 +35,40 @@ export function ProfilePolarCharts({ p }: { p: ProfilePolars }) {
         ))}
       </div>
     </>
+  )
+}
+
+/** Contornos de los perfiles de vela, quilla y timón superpuestos (cuerda unidad, misma escala en x e y). */
+export function ProfileShapesChart({ d }: { d: Design }) {
+  const data = useMemo(() => {
+    const sail = d.sailProfile && d.sailProfile.length > 10 ? d.sailProfile : nacaSymmetric(Math.max(0.02, d.sail.thickness), 80)
+    const sets = [
+      { name: `Vela · ${d.sail.profileName} (t/c ${(d.sail.thickness * 100).toFixed(1)} %)`, pts: sail },
+      { name: `Quilla · ${d.keel.profileName} (t/c ${(d.keel.thickness * 100).toFixed(1)} %)`, pts: appendageProfile(d.keel, 80) },
+      { name: `Timón · ${d.rudder.profileName} (t/c ${(d.rudder.thickness * 100).toFixed(1)} %)`, pts: appendageProfile(d.rudder, 80) },
+    ]
+    return sets.map(
+      (s, i): Data => ({
+        x: [...s.pts.map((p) => p.x), s.pts[0].x],
+        y: [...s.pts.map((p) => p.y), s.pts[0].y],
+        name: s.name,
+        type: 'scatter',
+        mode: 'lines',
+        line: { color: SERIES[i], width: 2, dash: i === 2 ? 'dash' : undefined },
+      }),
+    )
+  }, [d])
+  return (
+    <Plot
+      data={data}
+      height={320}
+      layout={{
+        title: { text: 'Perfiles de vela, quilla y timón (cuerda unidad)' },
+        xaxis: { title: { text: 'x / c' }, range: [-0.02, 1.02] },
+        yaxis: { title: { text: 'y / c' }, scaleanchor: 'x', scaleratio: 1 },
+        legend: { orientation: 'h', y: -0.35, yanchor: 'top', x: 0, xanchor: 'left' },
+        margin: { b: 96 },
+      }}
+    />
   )
 }
