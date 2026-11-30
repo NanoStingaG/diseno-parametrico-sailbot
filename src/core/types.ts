@@ -39,6 +39,9 @@ export interface OutriggerParams extends HullShape {
   targetVolume: number
 }
 
+/** Familia del perfil de quilla y timón: NACA 4 cifras simétrico, NACA 63A-0xx o perfil .dat cargado. */
+export type FoilFamily = 'naca00' | 'naca63a' | 'custom'
+
 export interface FoilAppendage {
   /** Envergadura / calado bajo el casco (m) */
   span: number
@@ -46,12 +49,21 @@ export interface FoilAppendage {
   rootChord: number
   /** Cuerda en la punta (m) */
   tipChord: number
-  /** Espesor relativo t/c */
+  /** Espesor relativo t/c (en un perfil cargado, el suyo) */
   thickness: number
   /** Posición longitudinal del 1/4 de cuerda en la raíz (m) */
   x: number
-  /** Flecha del 1/4 de cuerda (grados) */
+  /** Flecha del 1/4 de cuerda (grados, positiva hacia popa) */
   sweep: number
+  /** Familia del perfil */
+  family: FoilFamily
+  /** Nombre del perfil */
+  profileName: string
+  /** Coordenadas del perfil cargado (se conservan aunque se elija una familia NACA), cuerda unidad */
+  profile?: { x: number; y: number }[]
+  /** Nombre y espesor del perfil cargado */
+  customName?: string
+  customThickness?: number
 }
 
 export interface BulbParams {

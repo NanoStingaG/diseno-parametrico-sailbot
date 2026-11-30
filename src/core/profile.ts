@@ -1,4 +1,5 @@
-import type { Polar2D } from './types'
+import type { FoilAppendage, FoilFamily, Polar2D } from './types'
+import { pchip } from './math'
 
 /** Coordenadas de un NACA 00xx (contorno cerrado, formato Selig). */
 export function nacaSymmetric(t: number, n = 60): { x: number; y: number }[] {
@@ -13,6 +14,67 @@ export function nacaSymmetric(t: number, n = 60): { x: number; y: number }[] {
     pts.push({ x, y: -yt(x) })
   }
   return pts
+}
+
+/**
+ * Semiespesor del NACA 63A010 (Abbott y von Doenhoff, 1959, apéndice I), en % de la cuerda.
+ * La serie 63A tiene el último 20 % recto y el borde de salida con espesor finito.
+ */
+const NACA63A010: [number, number][] = [
+  [0, 0], [0.5, 0.829], [0.75, 0.997], [1.25, 1.272], [2.5, 1.756], [5, 2.405], [7.5, 2.902], [10, 3.316],
+  [15, 3.95], [20, 4.41], [25, 4.719], [30, 4.92], [35, 5.009], [40, 4.982], [45, 4.855], [50, 4.642],
+  [55, 4.358], [60, 4.024], [65, 3.648], [70, 3.229], [75, 2.778], [80, 2.302], [85, 1.809], [90, 1.304],
+  [95, 0.795], [100, 0.29],
+]
+
+let yt63: ((x: number) => number) | null = null
+
+/**
+ * Coordenadas de un NACA 63A-0xx (contorno en formato Selig): ordenadas del 63A010 escaladas
+ * linealmente con el espesor, interpoladas con PCHIP en √x para respetar el radio del borde de ataque.
+ */
+export function naca63A(t: number, n = 60): { x: number; y: number }[] {
+  if (!yt63) {
+    const f = pchip(NACA63A010.map(([x]) => Math.sqrt(x / 100)), NACA63A010.map(([, y]) => y / 100))
+    yt63 = (x: number) => f(Math.sqrt(Math.min(1, Math.max(0, x))))
+  }
+  const yt = (x: number) => (t / 0.1) * yt63!(x)
+  const pts: { x: number; y: number }[] = []
+  for (let i = n; i >= 0; i--) {
+    const x = 0.5 * (1 - Math.cos((Math.PI * i) / n))
+    pts.push({ x, y: yt(x) })
+  }
+  for (let i = 1; i <= n; i++) {
+    const x = 0.5 * (1 - Math.cos((Math.PI * i) / n))
+    pts.push({ x, y: -yt(x) })
+  }
+  return pts
+}
+
+/** Nombre de un perfil de la familia y espesor dados (p. ej. «NACA 0012», «NACA 63A010»). */
+export function foilFamilyName(family: FoilFamily, t: number): string {
+  const tt = String(Math.round(t * 100)).padStart(2, '0')
+  return family === 'naca63a' ? `NACA 63A0${tt}` : `NACA 00${tt}`
+}
+
+/** Contorno (cuerda unidad, formato Selig) del perfil de una quilla o un timón. */
+export function appendageProfile(f: FoilAppendage, n = 60): { x: number; y: number }[] {
+  if (f.family === 'custom' && f.profile && f.profile.length >= 10) return f.profile
+  const t = Math.max(0.02, f.thickness)
+  return f.family === 'naca63a' ? naca63A(t, n) : nacaSymmetric(t, n)
+}
+
+/** Área (por c²) y perímetro (por c) de la sección de un perfil de cuerda unidad. */
+export function sectionProperties(pts: { x: number; y: number }[]): { area: number; perimeter: number } {
+  let a = 0
+  let per = 0
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]
+    const q = pts[(i + 1) % pts.length]
+    a += p.x * q.y - q.x * p.y
+    per += Math.hypot(q.x - p.x, q.y - p.y)
+  }
+  return { area: Math.abs(a) / 2, perimeter: per }
 }
 
 /** Lee un fichero de coordenadas Selig o Lednicer. Devuelve nombre, puntos y espesor relativo. */

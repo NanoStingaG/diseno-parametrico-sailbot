@@ -4,7 +4,7 @@ import { GroupCard, setAllGroups } from './Fields'
 import { Results } from './Results'
 import type { AnalysisView } from '../core/view'
 import type { Design, Polar2D } from '../core/types'
-import { nacaSymmetric, parsePolarCsv, parseSelig } from '../core/profile'
+import { appendageProfile, nacaSymmetric, parsePolarCsv, parseSelig } from '../core/profile'
 import { isNacaSymmetric } from './Fields'
 
 export function ParamsWindow({ design, onChange, view, busy }: { design: Design; onChange: (d: Design) => void; view: AnalysisView | null; busy: boolean }) {
@@ -25,6 +25,7 @@ export function ParamsWindow({ design, onChange, view, busy }: { design: Design;
         {GROUPS.map((g) => (
           <GroupCard key={g.id} g={g} design={design} onChange={onChange}>
             {g.id === 'sail' && <ProfileLoader design={design} onChange={onChange} />}
+            {(g.id === 'keel' || g.id === 'rudder') && <AppendageProfileLoader which={g.id} design={design} onChange={onChange} />}
           </GroupCard>
         ))}
       </div>
@@ -160,6 +161,58 @@ export function ProfileLoader({ design, onChange }: { design: Design; onChange: 
               : `Sin polares cargadas: tabla XFOIL del NACA 0012 corregida al ${(design.sail.thickness * 100).toFixed(1)} % de espesor con la diferencia del método de paneles 2D entre ambos espesores.`
             : 'Sin polares cargadas: polares calculadas con el método de paneles 2D con capa límite.'}{' '}
         {design.numeric.polarSource === 'panel' && 'La ventana Resolución fuerza ahora el método de paneles 2D.'} {msg}
+      </div>
+    </div>
+  )
+}
+
+/** Perfil de la quilla o del timón: dibujo de la sección y carga de un .dat. */
+export function AppendageProfileLoader({ which, design, onChange }: { which: 'keel' | 'rudder'; design: Design; onChange: (d: Design) => void }) {
+  const [msg, setMsg] = useState('')
+  const f = design[which]
+  const pts = appendageProfile(f, 40)
+  const W = 220
+  const H = Math.max(24, Math.min(70, W * (Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) + 12))
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(6 + p.x * (W - 12)).toFixed(1)},${(H / 2 - p.y * (W - 12)).toFixed(1)}`).join(' ') + ' Z'
+  const where = which === 'keel' ? 'la quilla' : 'el timón'
+  return (
+    <div className="loader">
+      <div className="loader-row">
+        <span>
+          Perfil de {where}: <b>{f.profileName}</b> (t/c {(f.thickness * 100).toFixed(1)} %{f.sweep ? `, flecha ${f.sweep.toFixed(0)}°` : ''})
+        </span>
+      </div>
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Sección de ${where}`}>
+        <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="currentColor" opacity={0.2} />
+        <path d={path} fill="#e4e7eb" stroke="#3e4c59" strokeWidth={1} />
+      </svg>
+      <div className="loader-row">
+        <label className="btn small">
+          Cargar perfil .dat
+          <input
+            type="file"
+            accept=".dat,.txt"
+            hidden
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              const p = parseSelig(await readFile(file))
+              if (!p) return setMsg('No se pudo leer el fichero de coordenadas (formato Selig o Lednicer).')
+              const name = p.name || file.name
+              onChange({ ...design, [which]: { ...f, family: 'custom', profile: p.points, customName: name, customThickness: p.thickness, profileName: name, thickness: p.thickness } })
+              setMsg(`Perfil cargado: espesor ${(p.thickness * 100).toFixed(1)} %. Sus polares se calculan con el método de paneles 2D.`)
+            }}
+          />
+        </label>
+      </div>
+      <div className="hint">
+        {f.family === 'naca00' && design.numeric.polarSource !== 'panel'
+          ? Math.abs(f.thickness - 0.12) < 1e-3
+            ? 'Polares: tabla XFOIL del NACA 0012.'
+            : `Polares: tabla XFOIL del NACA 0012 corregida al ${(f.thickness * 100).toFixed(1)} % con el método de paneles 2D.`
+          : 'Polares: método de paneles 2D con capa límite (se calculan al cambiar el perfil, tarda unos segundos).'}{' '}
+        {msg}
       </div>
     </div>
   )

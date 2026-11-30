@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { AnalysisView } from '../core/view'
 import { STATION_PTS } from '../core/view'
 import { DEG, interp } from '../core/math'
-import { nacaSymmetric } from '../core/profile'
+import { appendageProfile, nacaSymmetric } from '../core/profile'
 
 /** Marco de dibujo: rango del mundo (u, v), escala k (px/m) y origen (ox, oy) dentro del SVG. */
 interface Frame {
@@ -272,6 +272,11 @@ function PlanBody({ f, v, masses }: { f: Frame; v: AnalysisView; masses?: MassDo
     const ys = p.y * tailC
     return P(tailPivot[0] + xs * Math.cos(ta) - ys * Math.sin(ta), tailPivot[1] + xs * Math.sin(ta) + ys * Math.cos(ta))
   })
+  // secciones de quilla y timón en la raíz (bajo el casco, a trazos)
+  const rootSections = (['keel', 'rudder'] as const).map((w) => {
+    const g = v[w]
+    return appendageProfile(d[w], 30).map((p): [number, number] => P(g.rootX + (0.25 - p.x) * g.rootChord, p.y * g.rootChord))
+  })
   const k = forceScale(v, f.umax - f.umin)
   const beamXs = [d.ama.x - d.ama.L * 0.25, d.ama.x + d.ama.L * 0.25]
   // viento real y aparente: flechas que llegan a un punto junto a la esquina de proa y babor
@@ -288,6 +293,9 @@ function PlanBody({ f, v, masses }: { f: Frame; v: AnalysisView; masses?: MassDo
       ))}
       {v.hulls.map((h) => (
         <polygon key={h.name} points={hullPoly(h)} fill={COLORS.hullFill} stroke={COLORS.hull} strokeWidth={1.5} />
+      ))}
+      {rootSections.map((sec, i) => (
+        <polygon key={i} points={pts(f, sec)} fill="none" stroke={COLORS.hull} strokeWidth={1} strokeDasharray="3 2" />
       ))}
       <polygon points={pts(f, wing)} fill={COLORS.sailFill} stroke={COLORS.sail} strokeWidth={1.5} />
       <line x1={sx(f, d.sail.x)} y1={sy(f, 0)} x2={sx(f, tailPivot[0])} y2={sy(f, -tailPivot[1])} stroke={COLORS.sail} strokeWidth={1.5} />

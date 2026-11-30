@@ -17,6 +17,7 @@ import {
 import { brent, DEG, G as g, goldenMax, interp, KNOT } from './math'
 import type { Design } from './types'
 import { applyFixed } from './fixed'
+import { appendagePolarSet } from './polars'
 
 export interface Condition {
   V: number
@@ -29,6 +30,8 @@ export interface Condition {
   heelMoment: number
   righting: number
   side: ReturnType<typeof hydroSide>
+  /** Quilla y timón no dan la fuerza lateral de la vela ni a la deriva de máxima fuerza (pérdida) */
+  sideSaturated: boolean
   resistance: ReturnType<typeof resistance>
   drive: number
   zCE: number
@@ -193,7 +196,7 @@ export function buildContext(d: Design, fast = false): { ctx: Context; up: Retur
   const mainIm = up.im.hulls[0]
   const zk = boat.main.zBase + boat.main.keel(d.hull.L / 2)
   const wMid = waterAt(d.hull.L / 2)
-  const side = sideForceModel(boat, Math.max(0, wMid - zk), mainIm.lwl, wMid)
+  const side = sideForceModel(boat, Math.max(0, wMid - zk), mainIm.lwl, wMid, { keel: appendagePolarSet(d, 'keel'), rudder: appendagePolarSet(d, 'rudder') }, d.env.nuWater)
   const speeds: number[] = []
   for (let i = 1; i <= (fast ? 18 : 30); i++) speeds.push((i / (fast ? 18 : 30)) * 6)
   const wMain = michellTable(boat.main, wMid, d.env.rhoWater, speeds)
@@ -245,6 +248,7 @@ export function solveAtSpeed(ctx: Context, V: number, mode: 'tail' | 'alpha', co
   let windage = { Fx: 0, Fy: 0 }
   let Mh = 0
   let side!: ReturnType<typeof hydroSide>
+  let sideSaturated = false
   let zCE = 0
   let xCE = 0
   for (let it = 0; it < 40; it++) {
@@ -262,7 +266,9 @@ export function solveAtSpeed(ctx: Context, V: number, mode: 'tail' | 'alpha', co
     const Fy = sailF.Fy + windage.Fy
     zCE = ctx.deckZMast + sailF.zCE
     xCE = sailF.xCE
-    const lamNew = V > 1e-3 ? leewayFor(ctx.side, d.env.rhoWater, V, Fy, phi) : 0.5
+    const lw = V > 1e-3 ? leewayFor(ctx.side, d.env.rhoWater, V, Fy, phi) : { lambda: 0.5, saturated: false }
+    const lamNew = lw.lambda
+    sideSaturated = lw.saturated
     side = hydroSide(ctx.side, d.env.rhoWater, V, lamNew, phi)
     Mh = sailF.Fy * (zCE - side.zCLR) + windage.Fy * (d.windageZ - side.zCLR)
     const hf = heelFor(ctx, Mh)
@@ -280,7 +286,7 @@ export function solveAtSpeed(ctx: Context, V: number, mode: 'tail' | 'alpha', co
     tailMargin = eq.margin
   }
   const states = hullStatesAt(ctx.curve, phi / DEG)
-  const res = resistance(ctx.boat, V, states, ctx.uprightStates, ctx.waves, side.Di, { tables: ctx.amaWaves, depths: amaDepthsAt(ctx, phi / DEG) })
+  const res = resistance(ctx.boat, V, states, ctx.uprightStates, ctx.waves, side.Di, { tables: ctx.amaWaves, depths: amaDepthsAt(ctx, phi / DEG) }, side.Dp)
   const drive = sailF.Fx + windage.Fx
   const aw = apparentWind(d.env, V, lambda, ctx.freeboard + d.sail.gap + 0.45 * d.sail.height)
   return {
@@ -300,6 +306,7 @@ export function solveAtSpeed(ctx: Context, V: number, mode: 'tail' | 'alpha', co
         Math.abs(phi) / DEG,
       ),
     side,
+    sideSaturated,
     resistance: res,
     drive,
     zCE,
@@ -617,6 +624,11 @@ function warnings(a: Analysis): Analysis['warnings'] {
   }
   const fn = c.V / Math.sqrt(9.81 * Math.max(d.hull.L, 0.1))
   if (fn > 0.5) w.push({ level: 'warn', text: `Froude ${fn.toFixed(2)}: fuera del rango de validez del modelo de resistencia (Fn > 0,5)` })
+  if (c.sideSaturated) w.push({ level: 'error', text: 'Quilla y timón en pérdida: no dan la fuerza lateral de la vela ni con la deriva de máxima fuerza' })
+  else {
+    if (c.side.keel.stalled) w.push({ level: 'warn', text: `Quilla en pérdida (${c.side.keel.alphaSection.toFixed(1)}° en la sección): pasa del CL máximo de su perfil` })
+    if (c.side.rudder.stalled) w.push({ level: 'warn', text: 'Timón en pérdida: pasa del CL máximo de su perfil' })
+  }
   if (c.sail.tailStall) w.push({ level: 'warn', text: 'La cola trabaja por encima de su CL máximo' })
   if (d.control.mode === 'tail' && !c.tailStable)
     w.push({ level: 'error', text: 'La orientación vela-cola es inestable: el punto neutro está por delante del eje' })

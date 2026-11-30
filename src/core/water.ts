@@ -1,6 +1,7 @@
 import type { Boat, FoilGeom } from './boat'
 import type { HullBody } from './hull'
-import { cfITTC, G as g, interp } from './math'
+import { cfITTC, DEG, G as g, interp } from './math'
+import { cd90ForAspect, type PolarSet } from './polars'
 
 /** Pendiente de sustentación de un ala de alargamiento bajo (Helmbold), por rad. */
 export function helmbold(ar: number): number {
@@ -20,13 +21,21 @@ export function bodyFormFactor(dl: number) {
 export interface FoilLift {
   name: string
   area: number
+  /** Alargamiento efectivo (doble del geométrico por el casco como plano imagen) */
   ar: number
-  slope: number
+  /** Flecha del 1/4 de cuerda (rad) */
+  sweep: number
+  /** Cuerda media (m) */
+  chord: number
   zCP: number
   xCP: number
+  /** Polares 2D del perfil */
+  polar: PolarSet
+  /** Pendiente 2D y resistencia a α = 0 del último Reynolds usado */
+  memo?: { re: number; a0: number; cd0: number }
 }
 
-function foilLift(f: FoilGeom): FoilLift {
+function foilLift(f: FoilGeom, polar: PolarSet): FoilLift {
   // casco como plano imagen: alargamiento efectivo doble
   const ar = (2 * f.span * f.span) / Math.max(f.area, 1e-9)
   const xr = f.rootX
@@ -35,63 +44,145 @@ function foilLift(f: FoilGeom): FoilLift {
     name: f.name,
     area: f.area,
     ar,
-    slope: helmbold(ar),
+    sweep: f.sweep * DEG,
+    chord: 0.5 * (f.rootChord + f.tipChord),
     zCP: f.zCP,
     xCP: xr + 0.42 * (xt - xr),
+    polar,
   }
+}
+
+/**
+ * Pendiente de sustentación 3D con flecha (DATCOM, Polhamus): CLα = 2πA / (2 + √(A²(1 + tan²Λ)/κ² + 4)),
+ * con κ = a₀/2π la pendiente 2D del perfil relativa a la teórica. Sin flecha y con κ = 1 es la de Helmbold.
+ */
+export function sweptLiftSlope(ar: number, a0: number, sweepRad: number): number {
+  const k = Math.max(0.3, a0 / (2 * Math.PI))
+  const t = Math.tan(sweepRad)
+  return (2 * Math.PI * ar) / (2 + Math.sqrt((ar * ar * (1 + t * t)) / (k * k) + 4))
+}
+
+export interface FoilState {
+  /** Ángulo de ataque geométrico (rad) */
+  alpha: number
+  /** Ángulo de la sección normal al borde de ataque que da el mismo CL en la parte lineal (grados) */
+  alphaSection: number
+  CL: number
+  /** Resistencia de perfil 2D (polar) a ese ángulo menos la de α = 0 */
+  dCd: number
+  /** Pendiente 3D (por rad) */
+  slope: number
+  /** Más allá del CL máximo de la polar */
+  stalled: boolean
+  re: number
+}
+
+/**
+ * Coeficientes de una orza a un ángulo de ataque α (rad) con la teoría de la flecha simple: la sección
+ * normal al 1/4 de cuerda trabaja a αₙ = CLα·α / (a₀·cos Λ) y CL = cos Λ · cl(αₙ). En la parte lineal
+ * CL = CLα·α; a ángulos mayores sigue la polar 2D (pérdida, post-pérdida hasta placa plana).
+ */
+export function foilState(f: FoilLift, alpha: number, re: number): FoilState {
+  if (f.memo?.re !== re) f.memo = { re, a0: Math.max(1, f.polar.slope(re)), cd0: f.polar.at(0, re, cd90ForAspect(f.ar)).cd }
+  const a0 = f.memo.a0
+  const slope = sweptLiftSlope(f.ar, a0, f.sweep)
+  const cosL = Math.max(0.3, Math.cos(f.sweep))
+  const an = ((slope * alpha) / (a0 * cosL)) / DEG
+  const cd90 = cd90ForAspect(f.ar)
+  const p = f.polar.at(an, re, cd90)
+  return { alpha, alphaSection: an, CL: cosL * p.cl, dCd: Math.max(0, p.cd - f.memo.cd0), slope, stalled: p.stalled, re }
 }
 
 export interface SideForceModel {
   keel: FoilLift
   rudder: FoilLift
   hull: { area: number; slope: number; zCP: number; xCP: number }
-  downwash: number
   e: number
+  nu: number
 }
 
-export function sideForceModel(boat: Boat, mainDraft: number, mainLwl: number, waterZ: number): SideForceModel {
-  const keel = foilLift(boat.keel)
-  const rudder = foilLift(boat.rudder)
-  const downwash = Math.min(0.6, (2 * keel.slope) / (Math.PI * keel.ar))
+export function sideForceModel(
+  boat: Boat,
+  mainDraft: number,
+  mainLwl: number,
+  waterZ: number,
+  polars: { keel: PolarSet; rudder: PolarSet },
+  nu: number,
+): SideForceModel {
   const L = Math.max(mainLwl, 0.1)
   const T = Math.max(mainDraft, 0.005)
   return {
-    keel,
-    rudder,
+    keel: foilLift(boat.keel, polars.keel),
+    rudder: foilLift(boat.rudder, polars.rudder),
     // teoría de cuerpo esbelto: CLα = π AR / 2 con AR = 2T/L, área L·T
     hull: { area: L * T, slope: (Math.PI * T) / L, zCP: waterZ - 0.5 * T, xCP: boat.design.hull.L / 2 },
-    downwash,
     e: 0.9,
+    nu,
   }
 }
 
 /**
  * Fuerza lateral del agua (N, hacia barlovento) y su centro, para deriva lambda (rad),
- * escora phi y velocidad V.
+ * escora phi y velocidad V. La quilla y el timón siguen la polar de su perfil (pérdida incluida);
+ * el timón trabaja en la estela de la quilla con la deflexión 2CL/(πA).
  */
 export function hydroSide(m: SideForceModel, rho: number, V: number, lambda: number, phi: number) {
   const q = 0.5 * rho * V * V
   const ak = Math.atan(Math.tan(lambda) * Math.cos(phi))
-  const ar = ak * (1 - m.downwash)
-  const Lk = q * m.keel.area * m.keel.slope * ak
-  const Lr = q * m.rudder.area * m.rudder.slope * ar
+  const Vs = Math.max(V, 0.05)
+  const keel = foilState(m.keel, ak, (Vs * m.keel.chord) / m.nu)
+  const downwash = Math.min(0.6, (2 * keel.slope) / (Math.PI * m.keel.ar))
+  const eps = Math.max(-0.6 * Math.abs(ak), Math.min(0.6 * Math.abs(ak), (2 * keel.CL) / (Math.PI * m.keel.ar)))
+  const rudder = foilState(m.rudder, ak - eps, (Vs * m.rudder.chord) / m.nu)
+  const Lk = q * m.keel.area * keel.CL
+  const Lr = q * m.rudder.area * rudder.CL
   const Lh = q * m.hull.area * m.hull.slope * ak
   const F = Lk + Lr + Lh
   const zCLR = F !== 0 ? (Lk * m.keel.zCP + Lr * m.rudder.zCP + Lh * m.hull.zCP) / F : m.keel.zCP
   const xCLR = F !== 0 ? (Lk * m.keel.xCP + Lr * m.rudder.xCP + Lh * m.hull.xCP) / F : m.keel.xCP
   const Dik = q > 0 ? (Lk * Lk) / (q * Math.PI * m.keel.ar * m.e * m.keel.area) : 0
   const Dir = q > 0 ? (Lr * Lr) / (q * Math.PI * m.rudder.ar * m.e * m.rudder.area) : 0
-  return { F, Lk, Lr, Lh, zCLR, xCLR, Di: Dik + Dir, ak }
+  // resistencia de perfil por la sustentación (y la pérdida) sobre la de deriva nula
+  const Dp = q * (m.keel.area * keel.dCd + m.rudder.area * rudder.dCd)
+  return { F, Lk, Lr, Lh, zCLR, xCLR, Di: Dik + Dir, Dp, ak, downwash, keel, rudder }
 }
 
-/** Deriva necesaria para una fuerza lateral F (N). */
-export function leewayFor(m: SideForceModel, rho: number, V: number, F: number, phi: number) {
-  const q = 0.5 * rho * V * V
-  const k = q * (m.keel.area * m.keel.slope + m.rudder.area * m.rudder.slope * (1 - m.downwash) + m.hull.area * m.hull.slope)
-  if (k <= 1e-12) return Math.PI / 4
-  const ak = F / k
-  const c = Math.max(Math.cos(phi), 0.05)
-  return Math.atan(Math.tan(Math.max(-1.2, Math.min(1.2, ak))) / c)
+export type HydroSide = ReturnType<typeof hydroSide>
+
+/**
+ * Deriva necesaria para una fuerza lateral F (N). Si la quilla y el timón no la pueden dar (pérdida),
+ * devuelve la deriva de máxima fuerza lateral y saturated = true.
+ */
+export function leewayFor(m: SideForceModel, rho: number, V: number, F: number, phi: number): { lambda: number; saturated: boolean } {
+  const s = F < 0 ? -1 : 1
+  const target = Math.abs(F)
+  if (target < 1e-12) return { lambda: 0, saturated: false }
+  const LMAX = 1.2
+  const force = (lam: number) => s * hydroSide(m, rho, V, s * lam, phi).F
+  // barrido geométrico de la deriva (la polar no es monótona a bajo Reynolds ni tras la pérdida):
+  // primer cruce con la fuerza pedida, o la deriva de máxima fuerza si no se alcanza
+  let lo = 0
+  let best = 0
+  let fBest = 0
+  let hi = 0.002
+  while (true) {
+    const fh = force(hi)
+    if (fh >= target) break
+    if (fh > fBest) {
+      fBest = fh
+      best = hi
+    }
+    if (hi >= LMAX) return { lambda: s * best, saturated: true }
+    lo = hi
+    hi = Math.min(LMAX, hi * 1.2)
+  }
+  // bisección en [lo, hi]
+  for (let i = 0; i < 40 && hi - lo > 1e-7; i++) {
+    const x = 0.5 * (lo + hi)
+    if (force(x) >= target) hi = x
+    else lo = x
+  }
+  return { lambda: s * 0.5 * (lo + hi), saturated: false }
 }
 
 // ---------- Resistencia por olas: integral de Michell ----------
@@ -268,6 +359,8 @@ export function resistance(
   waveTables: MichellTable[],
   inducedDrag: number,
   ama?: { tables: AmaWaveTables; depths: [number, number] },
+  /** Resistencia de perfil de quilla y timón debida a la sustentación y la pérdida (N) */
+  liftProfileDrag = 0,
 ): Omit<ResistanceBreakdown, 'windage' | 'total'> & { hydroTotal: number } {
   const d = boat.design
   const rho = d.env.rhoWater
@@ -300,6 +393,7 @@ export function resistance(
     const c = 0.5 * (f.rootChord + f.tipChord)
     app += q * f.wetted * cfITTC((V * c) / nu) * foilFormFactor(f.thickness)
   }
+  app += liftProfileDrag
   if (boat.bulb.enabled) {
     const b = boat.bulb
     app += q * b.wetted * cfITTC((V * b.length) / nu) * bodyFormFactor(b.diameter / b.length)

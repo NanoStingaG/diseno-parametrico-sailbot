@@ -35,6 +35,8 @@ export function defaultDesign(): Design {
       thickness: 0.12,
       x: 1.25,
       sweep: 0,
+      family: 'naca00',
+      profileName: 'NACA 0012',
     },
     bulb: {
       enabled: false,
@@ -50,6 +52,8 @@ export function defaultDesign(): Design {
       thickness: 0.12,
       x: 0.12,
       sweep: 0,
+      family: 'naca00',
+      profileName: 'NACA 0012',
     },
     sail: {
       rootChord: 0.45,

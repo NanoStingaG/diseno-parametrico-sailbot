@@ -3,6 +3,7 @@ import type { Field, Group } from './params'
 import { NumberField } from './NumberField'
 import { getPath, setPath } from '../core/path'
 import type { Design } from '../core/types'
+import { foilFamilyName } from '../core/profile'
 
 /** Perfil NACA simétrico (sin perfil cargado o con nombre NACA 00xx): su espesor se puede cambiar. */
 export function isNacaSymmetric(d: Design) {
@@ -13,6 +14,8 @@ export function isNacaSymmetric(d: Design) {
 function isDisabled(d: Design, path: string) {
   if (path.startsWith('bulb.') && path !== 'bulb.enabled') return !d.bulb.enabled
   if (path === 'sail.thickness') return !isNacaSymmetric(d)
+  if (path === 'keel.thickness') return d.keel.family === 'custom'
+  if (path === 'rudder.thickness') return d.rudder.family === 'custom'
   if (path === 'numeric.sailChord' || path === 'numeric.tailChord') return d.numeric.aeroMethod !== 'vlm'
   return false
 }
@@ -23,6 +26,15 @@ function applyField(d: Design, path: string, v: unknown): Design {
   if (path === 'sail.thickness') {
     const t = Number(v)
     return { ...out, sail: { ...out.sail, profileName: `NACA 00${String(Math.round(t * 100)).padStart(2, '0')}` }, sailProfile: undefined }
+  }
+  for (const k of ['keel', 'rudder'] as const) {
+    const f = out[k]
+    if (path === `${k}.thickness` || path === `${k}.family`) {
+      // un perfil cargado sólo se elige si hay uno; las familias NACA toman su nombre del espesor
+      if (f.family === 'custom' && !(f.profile && f.profile.length >= 10)) return d
+      if (f.family !== 'custom') return { ...out, [k]: { ...f, profileName: foilFamilyName(f.family, f.thickness) } }
+      return { ...out, [k]: { ...f, profileName: f.customName || 'Perfil cargado', thickness: f.customThickness ?? f.thickness } }
+    }
   }
   return out
 }
