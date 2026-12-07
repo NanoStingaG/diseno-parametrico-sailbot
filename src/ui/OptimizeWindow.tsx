@@ -9,6 +9,7 @@ import { useWorker, type WorkerMessage } from './useWorker'
 import { C1, C2, C3, C4, GREY, SERIES } from './colors'
 import { METRICS, type AnalysisView } from '../core/view'
 import { getPath, setPath } from '../core/path'
+import { isDisabled } from './Fields'
 import type { Design } from '../core/types'
 import type { MapResult, OptProgress, OptSettings, OptVariable, PolarCurve } from '../core/studies'
 
@@ -429,7 +430,8 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
   const [k, setK] = useState({ maxHeel: 20, minCapsize: 20, minAmaReserve: 100, minTailMargin: 5 })
   const [maxEvals, setMaxEvals] = useState(60)
   const opt = st.opt
-  const selected = vars.filter((v) => v.on)
+  // las variables que no aplican al diseño (casco de un modelo 3D, orza sin quiebro, bulbo quitado) no se ofrecen
+  const selected = vars.filter((v) => v.on && !isDisabled(design, v.path))
   const run = () => {
     const variables: OptVariable[] = selected.map((v) => {
       const f = FIELDS.find((x) => x.path === v.path)!
@@ -456,7 +458,8 @@ function OptimizerPanel({ design, st, onApply }: { design: Design; st: Studies; 
           <p className="hint">Marca las variables y su rango. El optimizador (Nelder-Mead) trabaja con cada variable normalizada a [0, 1] dentro de su rango.</p>
           <div className="var-list">
             {[...new Set(FIELDS.map((f) => f.group))].map((g) => {
-              const rows = vars.map((v, i) => ({ v, i })).filter(({ v }) => FIELDS.find((x) => x.path === v.path)!.group === g)
+              const rows = vars.map((v, i) => ({ v, i })).filter(({ v }) => FIELDS.find((x) => x.path === v.path)!.group === g && !isDisabled(design, v.path))
+              if (!rows.length) return null
               const nOn = rows.filter(({ v }) => v.on).length
               const isOpen = openGroups.has(g)
               return (

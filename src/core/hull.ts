@@ -1,5 +1,17 @@
 import { pchip } from './math'
-import type { HullShape } from './types'
+import type { HullModel, HullShape } from './types'
+import { MICRO_RUTA_HULL, MICRO_RUTA_ID } from './data/cascoMicroRuta'
+
+/** Modelos de casco incluidos en la herramienta. */
+export const HULL_MODELS: Record<string, HullModel> = { [MICRO_RUTA_ID]: MICRO_RUTA_HULL }
+
+/** Tabla del modelo 3D de una forma, o null si es paramétrica. */
+export function resolveHullModel(shape: HullShape): HullModel | null {
+  const m = shape.model
+  if (!m) return null
+  if (typeof m === 'string') return HULL_MODELS[m] ?? null
+  return Array.isArray(m.x) && m.x.length >= 3 && Array.isArray(m.hb) ? m : null
+}
 
 /** Un casco colocado en el sistema del barco. */
 export interface HullBody {
@@ -18,6 +30,12 @@ export interface HullBody {
   keel: (xl: number) => number
   /** Calado máximo de la forma (flotación de diseño sobre zBase) */
   Tmax: number
+  /** Semimanga a una altura zeta sobre zBase (m) */
+  halfBreadth: (xl: number, zeta: number) => number
+  /** Media sección de estribor (y, altura sobre la quilla local) desde la quilla hasta la cubierta */
+  halfSection: (xl: number) => number[]
+  /** Tabla de secciones si el casco viene de un modelo 3D */
+  model: HullModel | null
 }
 
 export function effectiveStations(s: HullShape) {
@@ -32,6 +50,8 @@ export function effectiveStations(s: HullShape) {
 }
 
 export function makeHull(name: string, shape: HullShape, x0: number, yc: number, zBase: number): HullBody {
+  const model = resolveHullModel(shape)
+  if (model) return makeModelHull(name, { ...shape, L: model.L }, model, x0, yc, zBase)
   const L = shape.L
   const xs = [0, L / 4, L / 2, (3 * L) / 4, L]
   const st = effectiveStations(shape)
@@ -39,17 +59,114 @@ export function makeHull(name: string, shape: HullShape, x0: number, yc: number,
   const Tf = pchip(xs, st.T)
   const Df = pchip(xs, st.D)
   const Tmax = Math.max(...st.T)
+  const B = (xl: number) => Math.max(0, Bf(xl))
+  const T = (xl: number) => Math.max(0, Tf(xl))
+  const D = (xl: number) => Math.max(Df(xl), Tf(xl))
+  const keel = (xl: number) => Tmax - Math.max(0, Tf(xl))
+  const n = Math.max(0.5, shape.n)
   return {
     name,
     shape,
     x0,
     yc,
     zBase,
-    B: (xl) => Math.max(0, Bf(xl)),
-    T: (xl) => Math.max(0, Tf(xl)),
-    D: (xl) => Math.max(Df(xl), Tf(xl)),
-    keel: (xl) => Tmax - Math.max(0, Tf(xl)),
+    B,
+    T,
+    D,
+    keel,
     Tmax,
+    model: null,
+    halfBreadth: (xl, zeta) => {
+      const z = zeta - keel(xl)
+      if (z <= 0) return 0
+      const b = B(xl) / 2
+      const t = T(xl)
+      if (t <= 1e-9 || z >= t) return b
+      const w = (t - z) / t
+      return b * Math.pow(Math.max(0, 1 - Math.pow(w, n)), 1 / n)
+    },
+    halfSection: (xl) => {
+      const b = B(xl) / 2
+      const t = T(xl)
+      const half: number[] = []
+      if (t > 1e-6) {
+        for (let i = 0; i <= SECTION_PTS; i++) {
+          const a = (i / SECTION_PTS) * (Math.PI / 2)
+          const y = b * Math.pow(Math.sin(a), 2 / n)
+          const w = t * Math.pow(Math.cos(a), 2 / n)
+          half.push(y, t - w)
+        }
+      } else {
+        half.push(0, 0, b, 0)
+      }
+      half.push(b, D(xl))
+      return half
+    },
+  }
+}
+
+/**
+ * Casco de un modelo 3D: interpolación lineal entre estaciones de la altura del fondo, la de la cubierta y la
+ * semimanga en cada nivel normalizado entre ambas.
+ */
+function makeModelHull(name: string, shape: HullShape, m: HullModel, x0: number, yc: number, zBase: number): HullBody {
+  const nx = m.x.length
+  const ns = m.s.length
+  const locate = (xl: number) => {
+    if (xl <= m.x[0]) return { i: 0, w: 0 }
+    if (xl >= m.x[nx - 1]) return { i: nx - 2, w: 1 }
+    let i = Math.min(nx - 2, Math.max(0, Math.floor((xl / m.L) * (nx - 1))))
+    while (i > 0 && m.x[i] > xl) i--
+    while (i < nx - 2 && m.x[i + 1] < xl) i++
+    return { i, w: (xl - m.x[i]) / Math.max(1e-12, m.x[i + 1] - m.x[i]) }
+  }
+  const lerp = (a: number[], xl: number) => {
+    const { i, w } = locate(xl)
+    return (1 - w) * a[i] + w * a[i + 1]
+  }
+  const row = (xl: number) => {
+    const { i, w } = locate(xl)
+    return m.s.map((_, k) => (1 - w) * m.hb[i][k] + w * m.hb[i + 1][k])
+  }
+  const inside = (xl: number) => xl >= 0 && xl <= m.L
+  const keel = (xl: number) => lerp(m.zBot, Math.min(Math.max(xl, 0), m.L))
+  const D = (xl: number) => (inside(xl) ? Math.max(0, lerp(m.zTop, xl) - lerp(m.zBot, xl)) : 0)
+  const B = (xl: number) => (inside(xl) ? 2 * Math.max(...row(xl)) : 0)
+  let Tmax = 0
+  for (let i = 0; i < nx; i++) Tmax = Math.max(Tmax, m.zTop[i])
+  return {
+    name,
+    shape,
+    x0,
+    yc,
+    zBase,
+    B,
+    T: D,
+    D,
+    keel,
+    Tmax,
+    model: m,
+    halfBreadth: (xl, zeta) => {
+      if (!inside(xl)) return 0
+      const zb = keel(xl)
+      const d = D(xl)
+      if (d <= 1e-9) return 0
+      const s = (zeta - zb) / d
+      if (s < 0 || s > 1) return 0
+      const r = row(xl)
+      let k = 0
+      while (k < ns - 2 && m.s[k + 1] < s) k++
+      const w = (s - m.s[k]) / Math.max(1e-12, m.s[k + 1] - m.s[k])
+      return (1 - w) * r[k] + w * r[k + 1]
+    },
+    halfSection: (xl) => {
+      if (!inside(xl)) return []
+      const d = D(xl)
+      const r = row(xl)
+      const half: number[] = [0, 0]
+      for (let k = 0; k < ns; k++) half.push(r[k], m.s[k] * d)
+      return half
+    },
   }
 }
 
@@ -57,28 +174,16 @@ const SECTION_PTS = 12
 
 /**
  * Polilínea de la sección (y, z) en coordenadas del barco, de cubierta babor a cubierta estribor.
- * Bajo la flotación de diseño es una superelipse; por encima, costados verticales.
+ * En un casco paramétrico es una superelipse bajo la flotación de diseño y costados verticales por encima;
+ * en un casco de modelo 3D, la sección de su tabla.
  */
 export function sectionPolyline(h: HullBody, xl: number): number[] {
   const b = h.B(xl) / 2
-  const T = h.T(xl)
   const D = h.D(xl)
   const zk = h.zBase + h.keel(xl)
-  const n = Math.max(0.5, h.shape.n)
   if (b <= 1e-6 || D <= 1e-6) return []
   // media sección estribor desde la quilla hasta cubierta
-  const half: number[] = []
-  if (T > 1e-6) {
-    for (let i = 0; i <= SECTION_PTS; i++) {
-      const t = (i / SECTION_PTS) * (Math.PI / 2)
-      const y = b * Math.pow(Math.sin(t), 2 / n)
-      const w = T * Math.pow(Math.cos(t), 2 / n)
-      half.push(y, T - w)
-    }
-  } else {
-    half.push(0, 0, b, 0)
-  }
-  half.push(b, D)
+  const half = h.halfSection(xl)
   const pts: number[] = []
   // babor: recorrer half al revés con y negativa
   for (let i = half.length - 2; i >= 0; i -= 2) pts.push(h.yc - half[i], zk + half[i + 1])

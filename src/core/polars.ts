@@ -1,6 +1,6 @@
 import { NACA0012_XFOIL, type PolarTable } from './data/naca0012'
 import { Foil2D } from './foil2d'
-import { appendageProfile, nacaSymmetric } from './profile'
+import { appendageProfile, effectiveThickness, foilFamilyName, nacaSymmetric } from './profile'
 import type { Design, Polar2D } from './types'
 
 export interface PolarPoint {
@@ -287,7 +287,10 @@ export function tailPolarSet(d: Design): PolarSet {
  * NACA 63A-0xx y perfiles cargados con el método de paneles 2D con capa límite.
  */
 export function appendagePolarSet(d: Design, which: 'keel' | 'rudder'): PolarSet {
-  const f = d[which]
+  // con espesor variable, el perfil de espesor medio ponderado con la cuerda (redondeado al 0,5 %)
+  const t = effectiveThickness(d[which])
+  const tr = Math.round(t * 200) / 200
+  const f = t === d[which].thickness ? d[which] : { ...d[which], thickness: tr, profileName: foilFamilyName(d[which].family, tr) }
   const n = d.numeric
   const ps = { panels: n.foilPanels, ncrit: n.ncrit, iterations: n.couplingIter }
   if (f.family === 'naca00' && n.polarSource !== 'panel') {

@@ -23,6 +23,16 @@ export function normalizeDesign(raw: unknown): Design {
     r.env = env
   }
   delete r.limits
+  // antes de la versión 5 el casco central era siempre paramétrico y las orzas, trapecios de espesor constante:
+  // un diseño guardado sin esos datos se sigue calculando igual
+  if (r.hull && typeof r.hull === 'object' && !('model' in r.hull)) r.hull = { ...(r.hull as object), model: null }
+  for (const k of ['keel', 'rudder']) {
+    const f = r[k]
+    if (f && typeof f === 'object' && !('kink' in f)) {
+      const t = (f as { thickness?: number }).thickness ?? defaultDesign()[k as 'keel'].thickness
+      r[k] = { ...(f as object), tipThickness: t, kink: { enabled: false, depth: 0.25, chord: 0.15, sweep: 0, thickness: t } }
+    }
+  }
   const d = merge(defaultDesign(), r)
   if (!Array.isArray(d.sailPolars) || d.sailPolars.length === 0) delete d.sailPolars
   return d

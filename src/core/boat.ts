@@ -1,7 +1,7 @@
 import { makeHull, scaleShapeToVolume, hullTotalVolume, type HullBody } from './hull'
 import type { Design, FoilAppendage } from './types'
 import { DEG } from './math'
-import { appendageProfile, sectionProperties } from './profile'
+import { appendageProfile, effectiveThickness, foilStations, hasKink, sectionProperties, stationAt, type FoilStation } from './profile'
 
 export interface FixedVolume {
   name: string
@@ -22,15 +22,27 @@ export interface FoilGeom {
   tipChord: number
   span: number
   area: number
+  /** Espesor relativo medio ponderado con la cuerda (el de las polares y el factor de forma) */
   thickness: number
-  /** Flecha del 1/4 de cuerda (grados) */
+  /** Espesor relativo en la raíz y en la punta */
+  tcRoot: number
+  tcTip: number
+  /** Flecha del 1/4 de cuerda (grados; con quiebro, la media de los tramos ponderada con su área) */
   sweep: number
+  /** Cuerda media (área / envergadura) */
+  meanChord: number
+  /** Planta quebrada en dos tramos */
+  kinked: boolean
+  /** Secciones de la planta (raíz, quiebro, punta) en ejes del barco: z de la sección */
+  stations: (FoilStation & { z: number })[]
   /** Nombre del perfil */
   profileName: string
   /** Área de la sección por c² */
   sectionArea: number
   /** Profundidad del centro de presión (z) */
   zCP: number
+  /** Posición longitudinal del centro de presión (sobre el 1/4 de cuerda) */
+  xCP: number
   wetted: number
   volume: number
   cx: number
@@ -72,30 +84,60 @@ export interface Boat {
 }
 
 function foilGeom(name: string, f: FoilAppendage, rootZ: number): FoilGeom {
-  const tipX = f.x - f.span * Math.tan(f.sweep * DEG)
+  const st = foilStations(f)
+  const tip = st[st.length - 1]
+  const tipX = tip.xqc
   const tipZ = rootZ - f.span
-  const cm = 0.5 * (f.rootChord + f.tipChord)
-  const area = cm * f.span
-  // área y perímetro de la sección del perfil elegido (NACA 4 cifras: ≈ 0,685 t c²)
+  const kinked = hasKink(f)
+  let area = 0
+  let sweepA = 0
+  for (let i = 0; i + 1 < st.length; i++) {
+    const a = st[i]
+    const b = st[i + 1]
+    const dA = 0.5 * (a.chord + b.chord) * (b.depth - a.depth)
+    area += dA
+    sweepA += dA * Math.atan2(a.xqc - b.xqc, b.depth - a.depth)
+  }
+  const sweep = kinked && area > 0 ? sweepA / area / DEG : f.sweep
+  // área y perímetro de la sección del perfil elegido (NACA 4 cifras: ≈ 0,685 t c²); el área escala con t/c
   const sec = sectionProperties(appendageProfile(f, 80))
   const N = 20
   let V = 0
   let Vx = 0
   let Vz = 0
+  let wetted = 0
   for (let i = 0; i < N; i++) {
-    const s = (i + 0.5) / N
-    const c = f.rootChord + s * (f.tipChord - f.rootChord)
-    const A = sec.area * c * c
-    const xqc = f.x + s * (tipX - f.x)
-    const xc = xqc + 0.25 * c - 0.42 * c
-    const z = rootZ - s * f.span
+    const depth = ((i + 0.5) / N) * f.span
+    const s = stationAt(st, depth)
+    const c = s.chord
+    const A = sec.area * (s.tc / Math.max(1e-9, f.thickness)) * c * c
+    const xc = s.xqc + 0.25 * c - 0.42 * c
     const dV = (A * f.span) / N
     V += dV
     Vx += dV * xc
-    Vz += dV * z
+    Vz += dV * (rootZ - depth)
+    wetted += (sec.perimeter * c * f.span) / N
   }
-  // centro de presión en envergadura: carga casi elíptica ≈ 0.42 de la envergadura
-  const zCP = rootZ - 0.42 * f.span
+  // centro de presión en envergadura: carga casi elíptica ≈ 0.42 de la envergadura; con quiebro, la carga de
+  // Schrenk (media de la cuerda y de la elipse de igual área), que acerca la carga a la raíz si ésta es ancha
+  let zCP = rootZ - 0.42 * f.span
+  let xCP = f.x + 0.42 * (tipX - f.x)
+  if (kinked) {
+    let l = 0
+    let lz = 0
+    let lx = 0
+    const M = 200
+    for (let i = 0; i < M; i++) {
+      const eta = (i + 0.5) / M
+      const s = stationAt(st, eta * f.span)
+      const w = 0.5 * (s.chord + ((4 * area) / (Math.PI * f.span)) * Math.sqrt(1 - eta * eta))
+      l += w
+      lz += w * eta * f.span
+      lx += w * s.xqc
+    }
+    zCP = rootZ - lz / l
+    xCP = lx / l
+  }
   return {
     name,
     rootX: f.x,
@@ -106,12 +148,18 @@ function foilGeom(name: string, f: FoilAppendage, rootZ: number): FoilGeom {
     tipChord: f.tipChord,
     span: f.span,
     area,
-    thickness: f.thickness,
-    sweep: f.sweep,
+    thickness: effectiveThickness(f),
+    tcRoot: st[0].tc,
+    tcTip: tip.tc,
+    sweep,
+    meanChord: f.span > 0 ? area / f.span : 0.5 * (f.rootChord + f.tipChord),
+    kinked,
+    stations: st.map((s) => ({ ...s, z: rootZ - s.depth })),
     profileName: f.profileName,
     sectionArea: sec.area,
     zCP,
-    wetted: sec.perimeter * area,
+    xCP,
+    wetted: kinked ? wetted : sec.perimeter * area,
     volume: V,
     cx: V > 0 ? Vx / V : f.x,
     cz: V > 0 ? Vz / V : rootZ,
@@ -209,14 +257,7 @@ export function buildBoat(d: Design): Boat {
 
   // Esloras
   const xs: number[] = [0, d.hull.L, d.ama.x - d.ama.L / 2, d.ama.x + d.ama.L / 2]
-  for (const f of [keel, rudder]) {
-    for (const [qx, c] of [
-      [f.rootX, f.rootChord],
-      [f.tipX, f.tipChord],
-    ]) {
-      xs.push(qx + 0.25 * c, qx - 0.75 * c)
-    }
-  }
+  for (const f of [keel, rudder]) for (const s of f.stations) xs.push(s.xqc + 0.25 * s.chord, s.xqc - 0.75 * s.chord)
   if (bulb.enabled) xs.push(bulb.x - bulb.length / 2, bulb.x + bulb.length / 2)
   const hullMin = Math.min(...xs)
   const hullMax = Math.max(...xs)

@@ -4,15 +4,19 @@ import { NumberField } from './NumberField'
 import { getPath, setPath } from '../core/path'
 import type { Design } from '../core/types'
 import { foilFamilyName } from '../core/profile'
+import { resolveHullModel } from '../core/hull'
 
 /** Perfil NACA simétrico (sin perfil cargado o con nombre NACA 00xx): su espesor se puede cambiar. */
 export function isNacaSymmetric(d: Design) {
   return !d.sailProfile || d.sailProfile.length <= 10 || /naca\s*00\d\d/i.test(d.sail.profileName)
 }
 
-/** Campos que no aplican con el estado actual del diseño. */
-function isDisabled(d: Design, path: string) {
+/** Campos que no aplican con el estado actual del diseño (tampoco se ofrecen al optimizador). */
+export function isDisabled(d: Design, path: string) {
   if (path.startsWith('bulb.') && path !== 'bulb.enabled') return !d.bulb.enabled
+  if (path.startsWith('hull.')) return !!resolveHullModel(d.hull)
+  if (path.startsWith('keel.kink.') && path !== 'keel.kink.enabled') return !d.keel.kink?.enabled || (path === 'keel.kink.thickness' && d.keel.family === 'custom')
+  if (path === 'keel.tipThickness') return d.keel.family === 'custom'
   if (path === 'sail.thickness') return !isNacaSymmetric(d)
   if (path === 'keel.thickness') return d.keel.family === 'custom'
   if (path === 'rudder.thickness') return d.rudder.family === 'custom'
@@ -64,7 +68,7 @@ export function FieldView({ f, design, onChange }: { f: Field; design: Design; o
   if (f.kind === 'bool')
     return (
       <label className="field check" title={f.help}>
-        <input type="checkbox" checked={Boolean(getPath(design, f.path))} onChange={(e) => set(e.target.checked)} />
+        <input type="checkbox" checked={Boolean(getPath(design, f.path))} disabled={isDisabled(design, f.path)} onChange={(e) => set(e.target.checked)} />
         <span>{f.label}</span>
       </label>
     )

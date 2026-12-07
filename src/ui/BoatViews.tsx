@@ -331,7 +331,7 @@ function SectionBody({ f, v }: { f: Frame; v: AnalysisView }) {
     for (let i = 0; i < hv.section.length; i += 2) p.push(T(hv.section[i], hv.section[i + 1]))
     return pts(f, p)
   })
-  const keelT = v.keel.thickness * v.keel.rootChord
+  const keelT = v.keel.tcRoot * v.keel.rootChord
   const keelPoly = pts(f, [T(-keelT / 2, v.keel.rootZ), T(keelT / 2, v.keel.rootZ), T(keelT / 2, v.keel.tipZ), T(-keelT / 2, v.keel.tipZ)])
   const deck = v.sailDeckZ + d.sail.gap
   const sw = Math.max(0.02, d.sail.thickness * d.sail.rootChord)
@@ -368,12 +368,11 @@ function ProfileBody({ f, v, masses }: { f: Frame; v: AnalysisView; masses?: Mas
   const main = v.hulls[0]
   const ama = v.hulls[2]
   const outline = (hv: AnalysisView['hulls'][number]) => pts(f, [...hv.xs.map((x, i): [number, number] => [x, hv.keelZ[i]]), ...hv.xs.map((x, i): [number, number] => [x, hv.deckZ[i]]).reverse()])
+  // contorno de la planta: bordes de ataque de la raíz a la punta (pasando por el quiebro) y de salida de vuelta
   const foil = (g: AnalysisView['keel']) =>
     pts(f, [
-      [g.rootX + 0.25 * g.rootChord, g.rootZ],
-      [g.rootX - 0.75 * g.rootChord, g.rootZ],
-      [g.tipX - 0.75 * g.tipChord, g.tipZ],
-      [g.tipX + 0.25 * g.tipChord, g.tipZ],
+      ...g.stations.map((st): [number, number] => [st.xqc + 0.25 * st.chord, st.z]),
+      ...g.stations.map((st): [number, number] => [st.xqc - 0.75 * st.chord, st.z]).reverse(),
     ])
   const deck = v.sailDeckZ + d.sail.gap
   const s = d.sail
@@ -513,15 +512,19 @@ function PerspectiveBody({ v, ox, oy, W, H, top }: { v: AnalysisView; ox: number
   // quilla y timón como placas
   for (const g of [v.keel, v.rudder]) {
     const NS = 4
-    for (let i = 0; i < NS; i++) {
-      const a = i / NS
-      const b = (i + 1) / NS
-      const at = (s: number, fr: number): V3 => {
-        const x = g.rootX + s * (g.tipX - g.rootX)
-        const ch = g.rootChord + s * (g.tipChord - g.rootChord)
-        return E(x + (0.25 - fr) * ch, 0, g.rootZ + s * (g.tipZ - g.rootZ))
+    for (let k = 0; k + 1 < g.stations.length; k++) {
+      const p = g.stations[k]
+      const q = g.stations[k + 1]
+      for (let i = 0; i < NS; i++) {
+        const a = i / NS
+        const b = (i + 1) / NS
+        const at = (s: number, fr: number): V3 => {
+          const x = p.xqc + s * (q.xqc - p.xqc)
+          const ch = p.chord + s * (q.chord - p.chord)
+          return E(x + (0.25 - fr) * ch, 0, p.z + s * (q.z - p.z))
+        }
+        quad(at(a, 0), at(a, 1), at(b, 1), at(b, 0), COLORS.hullFill)
       }
-      quad(at(a, 0), at(a, 1), at(b, 1), at(b, 0), COLORS.hullFill)
     }
   }
   // bulbo: elipsoide

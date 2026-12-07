@@ -38,12 +38,12 @@ const FAMILY = (path: string): Field => ({
   ],
 })
 
-/** Parámetros de diseño (ventana Parámetros): 40 en total. */
+/** Parámetros de diseño (ventana Parámetros). */
 export const GROUPS: Group[] = [
   {
     id: 'hull',
     title: 'Casco central',
-    note: 'Casco esbelto simétrico proa-popa: los valores en 3L/4 son iguales a los de L/4 y los extremos acaban en punta.',
+    note: 'Con un modelo 3D (el casco Micro Ruta incluido o un OBJ / STL cargado abajo) la forma es la de la malla y estas medidas no se usan. Sin modelo, casco esbelto paramétrico simétrico proa-popa: los valores en 3L/4 son iguales a los de L/4 y los extremos acaban en punta.',
     fields: [
       n('hull.L', 'Eslora', 'm', 0.5, 3, 0.01),
       n('hull.B.q1', 'Manga en L/4', 'm', 0.02, 0.6, 0.005),
@@ -69,15 +69,21 @@ export const GROUPS: Group[] = [
   {
     id: 'keel',
     title: 'Quilla y bulbo',
-    note: 'El perfil (NACA 00xx, NACA 63A-0xx o un .dat) y su espesor cambian la sustentación, la pérdida, la resistencia y el volumen; la flecha inclina la quilla hacia popa. El diámetro del bulbo sale de su masa (plomo) y su longitud.',
+    note: 'El perfil (NACA 00xx, NACA 63A-0xx o un .dat) y su espesor cambian la sustentación, la pérdida, la resistencia y el volumen; la flecha inclina la quilla hacia popa. Con quiebro, la planta tiene dos tramos (el superior con la flecha de arriba). Entre secciones el espesor absoluto varía linealmente; las polares son las del espesor relativo medio. El diámetro del bulbo sale de su masa (plomo) y su longitud.',
     fields: [
       FAMILY('keel.family'),
-      n('keel.thickness', 'Espesor relativo del perfil', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA; un perfil .dat cargado fija su propio espesor'),
-      n('keel.sweep', 'Flecha del 1/4 de cuerda (hacia popa)', '°', -10, 60, 1, 'Positiva hacia popa: la punta queda detrás de la raíz'),
+      n('keel.thickness', 'Espesor relativo en la raíz', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA; un perfil .dat cargado fija su propio espesor'),
+      n('keel.tipThickness', 'Espesor relativo en la punta', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA'),
+      n('keel.sweep', 'Flecha del 1/4 de cuerda (hacia popa)', '°', -10, 60, 1, 'Positiva hacia popa: la punta queda detrás de la raíz. Con quiebro, la del tramo superior'),
       n('keel.span', 'Calado de la quilla', 'm', 0.05, 1.2, 0.005),
-      n('keel.rootChord', 'Cuerda en la raíz', 'm', 0.02, 0.6, 0.005),
+      n('keel.rootChord', 'Cuerda en la raíz', 'm', 0.02, 0.8, 0.005),
       n('keel.tipChord', 'Cuerda en la punta', 'm', 0.02, 0.6, 0.005),
       n('keel.x', 'Posición del 1/4 de cuerda', 'm', 0, 3, 0.01),
+      { kind: 'bool', path: 'keel.kink.enabled', label: 'Planta quebrada en dos tramos', help: 'Como la orza del modelo 3D: un tramo superior ancho que se estrecha y un tramo inferior inclinado hacia popa' },
+      n('keel.kink.depth', 'Profundidad del quiebro bajo la raíz', 'm', 0.02, 1.2, 0.005),
+      n('keel.kink.chord', 'Cuerda en el quiebro', 'm', 0.02, 0.8, 0.005),
+      n('keel.kink.thickness', 'Espesor relativo en el quiebro', 't/c', 0.04, 0.3, 0.005, 'Sólo con perfiles NACA'),
+      n('keel.kink.sweep', 'Flecha del 1/4 de cuerda del tramo inferior', '°', -10, 60, 1),
       { kind: 'bool', path: 'bulb.enabled', label: 'Incluir bulbo' },
       n('bulb.mass', 'Masa del bulbo', 'kg', 0, 20, 0.1),
       n('bulb.length', 'Longitud del bulbo', 'm', 0.05, 0.8, 0.01),

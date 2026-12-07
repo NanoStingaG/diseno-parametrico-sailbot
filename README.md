@@ -20,7 +20,8 @@ ventanas, y cada número del panel de resultados explica qué es al pasar el rat
   carga en altura, momento en el eje, curva ángulo de cola → α y polares del perfil hasta 90°), resistencia
   por componentes, VPP (polar de velocidades e inmersión de los patines frente al viento), hidrostática
   (patines frente a la escora, calado, francobordo, GM y KM) y sensibilidad (tornado).
-- **Parámetros**: los parámetros de diseño en grupos desplegables (casco, patines, quilla y bulbo, timón, vela
+- **Parámetros**: los parámetros de diseño en grupos desplegables (casco central con el modelo 3D incluido, un OBJ / STL
+  cargado o la forma paramétrica; patines, quilla y bulbo, timón, vela
   con el espesor del perfil NACA 00xx; quilla y timón con su perfil NACA 00xx, NACA 63A-0xx o `.dat`, espesor y flecha, cola, viento y manejo de la vela), la carga del perfil `.dat` y de
   varias polares (XFOIL o CSV, una por Reynolds).
 - **Centro de gravedad**: todas las partidas de peso, con su posición en perfil y planta (área de cada punto
@@ -48,6 +49,9 @@ Los valores por defecto son de ejemplo: sustitúyelos por los del barco real.
   cada franja con la polar 2D a su Reynolds, plano imagen en el mar y gradiente de viento; trabaja también
   en pérdida y hasta 90°. Equilibrio de momentos vela-cola y margen estático. El VLM no lineal queda como
   verificación.
+- **Casco central y orza**: por defecto, los del modelo 3D «Casco con Orza_Micro_Ruta» (2,35 × 0,225 m, 60 L; orza de
+  0,66 m en dos tramos, NACA 00xx del 7,5 % en la raíz al 22 % en la punta). El casco se corta en 61 cuadernas
+  (`src/core/data/cascoMicroRuta.ts`, generado con `node --experimental-strip-types tools/importar-casco.ts <fichero>`).
 - **Hidrostática**: integración por secciones, equilibrio en calado y asiento a cada escora, curva GZ hasta 90°.
 - **Agua**: fuerza lateral de quilla, timón y casco: los apéndices con la pendiente de DATCOM (flecha y pendiente
   2D del perfil) y la polar de su perfil para la pérdida y la resistencia de perfil; el casco como cuerpo esbelto; fricción ITTC-57 con factor de

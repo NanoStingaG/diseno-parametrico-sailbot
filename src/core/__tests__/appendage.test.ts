@@ -39,6 +39,8 @@ describe('perfiles de quilla y timón', () => {
     const d = defaultDesign()
     d.keel.family = 'naca63a'
     d.keel.thickness = 0.1
+    d.keel.tipThickness = 0.1
+    d.keel.kink!.enabled = false
     d.keel.sweep = 35
     d.rudder.sweep = 10
     const f = applyFixed(d)
@@ -47,7 +49,7 @@ describe('perfiles de quilla y timón', () => {
     const b = buildBoat(f)
     expect(b.keel.tipX).toBeCloseTo(d.keel.x - d.keel.span * Math.tan(35 * DEG), 9)
     expect(b.rudder.tipX).toBeLessThan(b.rudder.rootX)
-    const b0 = buildBoat(applyFixed(defaultDesign()))
+    const b0 = buildBoat(applyFixed({ ...d, keel: { ...d.keel, thickness: 0.12, tipThickness: 0.12 } }))
     // más fino: menos volumen
     expect(b.keel.volume).toBeLessThan(b0.keel.volume)
   })

@@ -24,6 +24,31 @@ export interface HullShape {
   n: number
   /** Simetría proa-popa: si es true, q3 = q1 */
   symmetric: boolean
+  /**
+   * Forma tomada de un modelo 3D (sólo el casco central): el identificador de un modelo incluido en la
+   * herramienta o la tabla de secciones de uno cargado. Si existe, sustituye a B, T, D y n, y fija la eslora.
+   */
+  model?: HullModel | string | null
+}
+
+/**
+ * Casco definido por una tabla de secciones sacada de una malla 3D: en cada estación, la altura del fondo y de
+ * la cubierta sobre el punto más bajo del casco y la semimanga en niveles repartidos entre ambas.
+ */
+export interface HullModel {
+  name: string
+  /** Eslora (m) */
+  L: number
+  /** Estaciones (m desde la popa) */
+  x: number[]
+  /** Altura del fondo de cada estación sobre el punto más bajo del casco (m) */
+  zBot: number[]
+  /** Altura de la cubierta de cada estación sobre el punto más bajo del casco (m) */
+  zTop: number[]
+  /** Niveles normalizados entre el fondo (0) y la cubierta (1) */
+  s: number[]
+  /** Semimanga [estación][nivel] (m) */
+  hb: number[][]
 }
 
 export interface OutriggerParams extends HullShape {
@@ -64,6 +89,25 @@ export interface FoilAppendage {
   /** Nombre y espesor del perfil cargado */
   customName?: string
   customThickness?: number
+  /** Espesor relativo en la punta (t/c). Entre secciones el espesor absoluto varía linealmente. Sólo con perfiles NACA */
+  tipThickness?: number
+  /**
+   * Planta quebrada en dos tramos: el superior baja de la raíz hasta `depth` con la flecha `sweep` de la orza y
+   * acaba con la cuerda `chord`; el inferior sigue hasta la punta con la flecha `kink.sweep`.
+   */
+  kink?: FoilKink
+}
+
+export interface FoilKink {
+  enabled: boolean
+  /** Profundidad del quiebro bajo la raíz (m) */
+  depth: number
+  /** Cuerda en el quiebro (m) */
+  chord: number
+  /** Flecha del 1/4 de cuerda del tramo inferior (grados, positiva hacia popa) */
+  sweep: number
+  /** Espesor relativo en el quiebro (t/c) */
+  thickness: number
 }
 
 export interface BulbParams {

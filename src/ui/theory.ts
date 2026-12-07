@@ -65,10 +65,10 @@ export const BLOCKS: TheoryBlock[] = [
     sections: [
       {
         h: 'Qué entra',
-        body: r`El diseño se describe con 40 parámetros (ventana Parámetros): 7 del casco central, 5 de los patines, 10 de quilla y bulbo (con el perfil, su espesor y la flecha), 6 del timón (también con perfil, espesor y flecha), 5 de la vela, 3 de la cola y la condición de viento con el modo de manejo de la vela y su consigna. Las partidas de peso están en la ventana Centro de gravedad y los parámetros numéricos en la ventana Resolución.
+        body: r`El diseño se describe con 48 parámetros (ventana Parámetros): 7 del casco central (que no se usan si el casco viene de un modelo 3D), 5 de los patines, 16 de quilla y bulbo (con el perfil, el espesor en la raíz, el quiebro y la punta, la flecha y la planta en dos tramos), 6 del timón (también con perfil, espesor y flecha), 5 de la vela, 3 de la cola y la condición de viento con el modo de manejo de la vela y su consigna. Las partidas de peso están en la ventana Centro de gravedad y los parámetros numéricos en la ventana Resolución.
 
 Antes de cualquier cálculo, la función applyFixed impone los valores que ya no se editan, de forma que un diseño antiguo (JSON o enlace) se calcula igual que uno nuevo:
-- Cascos simétricos proa-popa (valores en 3L/4 iguales a L/4) y sección con exponente $n = 2$ (semielipse).
+- Cascos paramétricos simétricos proa-popa (valores en 3L/4 iguales a L/4) y sección con exponente $n = 2$ (semielipse). Con un modelo 3D, la eslora del casco central es la del modelo. Un diseño guardado antes de que existiera el modelo sigue con su casco paramétrico y su orza trapecial de espesor constante.
 - Patines definidos por volumen: su manga y calado se escalan con un único factor $s$ hasta que el volumen total del patín es el elegido (bisección sobre $s$).
 - Quilla y timón con perfil a elegir: NACA 00xx, NACA 63A-0xx (el NACA 63A010 de las orzas del WRSC) o un .dat cargado; espesor y flecha del 1/4 de cuerda editables; timón rectangular.
 - Bulbo centrado bajo la punta de la quilla. Su diámetro sale de la masa de plomo y la longitud, tratándolo como un esferoide prolato: $$V_b = \frac{m_b}{\rho_{Pb}} = \frac{\pi}{6} L_b D_b^2 \;\Rightarrow\; D_b = \sqrt{\frac{6\, m_b}{\pi\, \rho_{Pb}\, L_b}},\qquad \rho_{Pb} = 11\,340\ \mathrm{kg/m^3}.$$
@@ -100,7 +100,7 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
     title: 'Geometría de cascos y apéndices',
     col: 1,
     row: 0.6,
-    summary: 'Formas de los tres cascos por estaciones, apéndices trapeciales, bulbo y vela.',
+    summary: 'Casco central del modelo 3D (o por estaciones), patines por estaciones, orza en dos tramos, timón, bulbo y vela.',
     sections: [
       {
         h: 'Cascos',
@@ -109,8 +109,14 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
 La sección bajo la flotación de diseño es una superelipse de semimanga $b = B/2$ y calado $T$: $$\left(\frac{|y|}{b}\right)^{n} + \left(\frac{T - z}{T}\right)^{n} = 1,\qquad n = 2,$$ y por encima de $z = T$ los costados son verticales hasta el puntal $D$. La quilla del casco sube hacia los extremos: $z_{quilla}(x) = T_{max} - T(x)$.`,
       },
       {
+        h: 'Casco central del modelo 3D',
+        body: r`Por defecto el casco central es el del modelo «Casco con Orza_Micro_Ruta» (OBJ y STL dan lo mismo: 2,350 × 0,225 m, puntal 0,223 m, 60,4 L hasta cubierta). También se puede cargar otro OBJ o STL. La malla se separa en piezas conexas: la de más volumen es el casco y la mayor pieza estrecha que cuelga debajo, la orza. La orientación se deduce sola (la eslora es el eje más largo, la manga el eje en el que el casco es simétrico, la orza cuelga hacia abajo y su espesor máximo está hacia proa) y las unidades se eligen para que la eslora quede entre 0,4 y 8 m; las dos cosas se pueden corregir a mano.
+
+El casco se corta con 61 planos transversales. En cada cuaderna se guardan la altura del fondo $z_f$, la de la cubierta $z_c$ y la semimanga $y(s)$ en 25 niveles $s = (z - z_f)/(z_c - z_f)$ más juntos cerca del fondo y de la cubierta: $$y(x, z) = 	ext{interpolación lineal en } x 	ext{ y en } s.$$ Esa tabla da las secciones de la hidrostática, de las vistas y de la integral de Michell (la semimanga $f(x, z)$ es la de la tabla), sin superelipse. La eslora, la manga y el puntal paramétricos dejan de usarse.`,
+      },
+      {
         h: 'Apéndices',
-        body: r`Quilla y timón son alas trapeciales con el 1/4 de cuerda inclinado hacia popa el ángulo de flecha $\Lambda$: la punta queda $b\tan\Lambda$ detrás de la raíz. Superficie $S = \tfrac{1}{2}(c_r + c_t)\,b$. El área de la sección sale del contorno del perfil elegido, $A = a_s\,c^2$ (para un NACA de 4 cifras simétrico $a_s \approx 0{,}685\,t$), y se integra en envergadura para el volumen sumergido y su centro. La superficie mojada es el perímetro del perfil por la superficie, $p_s\,S$ ($p_s \approx 2{,}03$ con $t/c = 0{,}12$). El NACA 63A-0xx usa las ordenadas del 63A010 de Abbott y von Doenhoff escaladas con el espesor, con el último 20 % recto y borde de salida de espesor finito. El bulbo es un esferoide prolato de superficie $$S_b = 2\pi b^2\left(1 + \frac{a}{b\,e}\arcsin e\right),\quad e = \sqrt{1 - b^2/a^2},\ a = L_b/2,\ b = D_b/2.$$`,
+        body: r`Quilla y timón son alas trapeciales con el 1/4 de cuerda inclinado hacia popa el ángulo de flecha $\Lambda$: la punta queda $b\tan\Lambda$ detrás de la raíz. Superficie $S = \tfrac{1}{2}(c_r + c_t)\,b$. La quilla puede tener la planta quebrada en dos tramos, como la orza del modelo 3D: un tramo superior de la raíz $c_r$ al quiebro $c_k$ (a la profundidad $b_k$, con flecha $\Lambda_1$) y uno inferior hasta la punta (flecha $\Lambda_2$); $S$ es la suma de los dos trapecios y la flecha que usan las fórmulas de sustentación es la media de $\Lambda_1$ y $\Lambda_2$ ponderada con el área de cada tramo. El espesor relativo se da en la raíz, el quiebro y la punta; entre secciones varía linealmente el espesor absoluto (superficie reglada), y las polares son las del espesor relativo medio ponderado con la cuerda, $\bar t = \int (t/c)\,c\,db / \int c\,db$, redondeado al 0,5 %. El área de la sección sale del contorno del perfil elegido, $A = a_s\,c^2$ (para un NACA de 4 cifras simétrico $a_s \approx 0{,}685\,t$), y se integra en envergadura para el volumen sumergido y su centro. La superficie mojada es el perímetro del perfil por la superficie, $p_s\,S$ ($p_s \approx 2{,}03$ con $t/c = 0{,}12$). El NACA 63A-0xx usa las ordenadas del 63A010 de Abbott y von Doenhoff escaladas con el espesor, con el último 20 % recto y borde de salida de espesor finito. El bulbo es un esferoide prolato de superficie $$S_b = 2\pi b^2\left(1 + \frac{a}{b\,e}\arcsin e\right),\quad e = \sqrt{1 - b^2/a^2},\ a = L_b/2,\ b = D_b/2.$$`,
       },
       {
         h: 'Vela y cola',
@@ -122,7 +128,7 @@ La sección bajo la flotación de diseño es una superelipse de semimanga $b = B
       },
     ],
     refs: ['Fritsch, F. N. y Carlson, R. E. (1980). Monotone piecewise cubic interpolation. SIAM J. Numer. Anal. 17(2), 238–246.', 'Abbott, I. H. y von Doenhoff, A. E. (1959). Theory of Wing Sections. Dover.'],
-    validation: r`hydro.test.ts compara el volumen de cascos de sección semielíptica con la integral analítica.`,
+    validation: r`hydro.test.ts compara el volumen de cascos de sección semielíptica con la integral analítica. model.test.ts comprueba que el casco del modelo conserva la eslora, la manga y el volumen de la malla (60,4 L), el área y el espesor de la orza en dos tramos, que sin quiebro la orza es la trapecial de siempre, y la importación de una malla de prueba en milímetros con casco y orza aparte.`,
   },
   {
     id: 'masas',
@@ -390,7 +396,7 @@ La resistencia de placa plana a 90° depende del alargamiento: un perfil 2D lleg
       },
       {
         h: 'Uso en el equilibrio',
-        body: r`La fuerza lateral total del agua debe igualar la lateral aerodinámica; de ahí sale la deriva $\lambda$, buscando el primer cruce en un barrido de la deriva y afinándolo por bisección (la polar no es monótona a bajo Reynolds ni tras la pérdida). Si ni a la deriva de máxima fuerza lateral se alcanza, el resultado se marca como error: quilla y timón en pérdida. El centro de resistencia lateral (CLR) es la media ponderada de los centros de presión (a 0,42 de la envergadura de cada apéndice) y da el brazo del momento escorante. Los patines no aportan fuerza lateral.`,
+        body: r`La fuerza lateral total del agua debe igualar la lateral aerodinámica; de ahí sale la deriva $\lambda$, buscando el primer cruce en un barrido de la deriva y afinándolo por bisección (la polar no es monótona a bajo Reynolds ni tras la pérdida). Si ni a la deriva de máxima fuerza lateral se alcanza, el resultado se marca como error: quilla y timón en pérdida. El centro de resistencia lateral (CLR) es la media ponderada de los centros de presión (a 0,42 de la envergadura de cada apéndice) y da el brazo del momento escorante. En una quilla de dos tramos el centro de presión sale de la carga de Schrenk, media de la cuerda y de la elipse de igual área, $\ell(\eta) \propto \tfrac{1}{2}\left[c(\eta) + \tfrac{4S}{\pi b}\sqrt{1 - \eta^2}\right]$, que sube la carga hacia una raíz ancha; la sustentación sigue siendo la de un ala equivalente (alargamiento $2b^2/S$, flecha media), no una línea sustentadora por tramos. Los patines no aportan fuerza lateral.`,
       },
       {
         h: 'Hipótesis y límites',

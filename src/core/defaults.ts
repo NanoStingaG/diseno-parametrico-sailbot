@@ -1,19 +1,22 @@
 import type { Design } from './types'
+import { MICRO_RUTA_ID, MICRO_RUTA_KEEL } from './data/cascoMicroRuta'
 
 /**
- * Diseño de ejemplo. Los valores son orientativos para empezar a iterar,
- * no un diseño del equipo: sustitúyelos por los reales.
+ * Diseño de ejemplo. El casco central y la orza son los del modelo 3D del equipo («Casco con Orza_Micro_Ruta»);
+ * el resto de valores son orientativos para empezar a iterar: sustitúyelos por los reales.
+ * Los valores paramétricos del casco central (B, T, D) sólo se usan si se vuelve al casco paramétrico.
  */
 export function defaultDesign(): Design {
   return {
     name: 'Diseño base',
     hull: {
-      L: 2.4,
-      B: { q1: 0.17, q2: 0.22, q3: 0.17 },
+      L: 2.35,
+      B: { q1: 0.18, q2: 0.22, q3: 0.18 },
       T: { q1: 0.1, q2: 0.12, q3: 0.1 },
-      D: { q1: 0.3, q2: 0.32, q3: 0.3 },
+      D: { q1: 0.2, q2: 0.22, q3: 0.2 },
       n: 2,
       symmetric: true,
+      model: MICRO_RUTA_ID,
     },
     ama: {
       L: 1.6,
@@ -33,10 +36,13 @@ export function defaultDesign(): Design {
       rootChord: 0.18,
       tipChord: 0.12,
       thickness: 0.12,
+      tipThickness: 0.12,
       x: 1.25,
       sweep: 0,
       family: 'naca00',
       profileName: 'NACA 0012',
+      kink: { enabled: false, depth: 0.25, chord: 0.15, sweep: 0, thickness: 0.12 },
+      ...MICRO_RUTA_KEEL,
     },
     bulb: {
       enabled: false,
@@ -54,6 +60,8 @@ export function defaultDesign(): Design {
       sweep: 0,
       family: 'naca00',
       profileName: 'NACA 0012',
+      tipThickness: 0.12,
+      kink: { enabled: false, depth: 0.12, chord: 0.1, sweep: 0, thickness: 0.12 },
     },
     sail: {
       rootChord: 0.45,
@@ -87,11 +95,11 @@ export function defaultDesign(): Design {
       total: 16,
       cg: { x: 1.2, y: 0, z: 0.25 },
       items: [
-        { name: 'Casco central', mass: 3.5, x: 1.2, y: 0, z: 0.16 },
+        { name: 'Casco central', mass: 3.5, x: 1.175, y: 0, z: 0.13 },
         { name: 'Patín babor', mass: 1.0, x: 1.2, y: -0.85, z: 0.15 },
         { name: 'Patín estribor', mass: 1.0, x: 1.2, y: 0.85, z: 0.15 },
         { name: 'Brazos', mass: 1.0, x: 1.2, y: 0, z: 0.32 },
-        { name: 'Quilla', mass: 0.8, x: 1.25, y: 0, z: -0.2 },
+        { name: 'Quilla', mass: 0.8, x: 1.21, y: 0, z: -0.22 },
         { name: 'Timón y servo', mass: 0.4, x: 0.15, y: 0, z: 0.0 },
         { name: 'Electrónica', mass: 1.5, x: 1.3, y: 0, z: 0.2 },
         { name: 'Baterías', mass: 2.0, x: 1.2, y: 0, z: 0.1 },
