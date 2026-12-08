@@ -23,7 +23,7 @@ it('patín seco en adrizado: al escorar y sumergirse genera resistencia por olas
   const { analyze } = await import('../solver')
   const { defaultDesign } = await import('../defaults')
   const d = defaultDesign()
-  d.ama.z = 0.13
+  d.ama.z = 0.1
   d.env.tws = 6
   d.control.mode = 'alpha'
   d.control.alpha = 8

@@ -108,7 +108,7 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
 
 La sección bajo la flotación de diseño es una superelipse de semimanga $b = B/2$ y calado $T$: $$\left(\frac{|y|}{b}\right)^{n} + \left(\frac{T - z}{T}\right)^{n} = 1,\qquad n = 2,$$ y por encima de $z = T$ los costados son verticales hasta el puntal $D$. La quilla del casco sube hacia los extremos: $z_{quilla}(x) = T_{max} - T(x)$.
 
-Los patines son cuerpos de revolución de eje recto: sección circular de diámetro $B(x)$ (PCHIP entre las estaciones, cero en proa y popa, que acaban en punta) con el eje a la altura del radio máximo, $z_{eje} = R_{max}$, de modo que $z_{quilla}(x) = R_{max} - B(x)/2$. El volumen elegido se consigue escalando el diámetro.`,
+Los patines son tubos de sección circular de radio $R$ constante y eje recto, con puntas de proa y popa de longitud $L_p \le 0{,}30$ m en ojiva tangente: a una distancia $u$ de la punta, $$r(u) = \sqrt{\rho^2 - (L_p - u)^2} + R - \rho,\qquad \rho = \frac{R^2 + L_p^2}{2R},$$ que vale 0 en la punta y empalma con el tubo sin quiebro. El eje está a la altura $R$ sobre el fondo del tubo. Se definen por el diámetro del tubo o por el volumen de cada patín (el diámetro sale entonces por bisección).`,
       },
       {
         h: 'Casco central del modelo 3D',

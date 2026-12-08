@@ -30,6 +30,11 @@ export interface HullShape {
    */
   section?: 'superellipse' | 'circle'
   /**
+   * Sólo con sección circular: tubo de diámetro constante B en L/2 y puntas de proa y popa de esta longitud (m),
+   * en ojiva tangente que acaba en punta.
+   */
+  tipLength?: number
+  /**
    * Forma tomada de un modelo 3D (sólo el casco central): el identificador de un modelo incluido en la
    * herramienta o la tabla de secciones de uno cargado. Si existe, sustituye a B, T, D y n, y fija la eslora.
    */

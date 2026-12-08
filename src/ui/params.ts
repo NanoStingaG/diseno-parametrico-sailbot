@@ -57,12 +57,15 @@ export const GROUPS: Group[] = [
   {
     id: 'ama',
     title: 'Patines',
-    note: 'Patines de sección circular (cuerpo de revolución de eje recto) con proa y popa en punta. El diámetro se escala con proporciones fijas para dar el volumen elegido con su eslora.',
+    note: 'Patines de tubo de sección circular constante, con puntas de proa y popa en ojiva (de 30 cm como máximo). Se definen por el diámetro del tubo o, si se marca, por el volumen de cada patín (el diámetro sale de él).',
     fields: [
       n('ama.y', 'Distancia de crujía al patín', 'm', 0.2, 2, 0.01),
       n('ama.x', 'Posición longitudinal del centro', 'm', 0, 3, 0.01),
       n('ama.z', 'Altura del punto más bajo del patín', 'm', -0.2, 0.4, 0.005, 'Sobre la línea base del casco central; controla cuánto tocan el agua en reposo'),
       n('ama.L', 'Eslora', 'm', 0.3, 3, 0.01),
+      n('ama.B.q2', 'Diámetro del tubo', 'm', 0.02, 0.4, 0.005),
+      n('ama.tipLength', 'Longitud de cada punta (proa y popa)', 'm', 0.02, 0.3, 0.01, 'Transición del tubo a la punta, de 30 cm como máximo'),
+      { kind: 'bool', path: 'ama.volumeMode', label: 'Definir por volumen en vez de por diámetro' },
       n('ama.targetVolume', 'Volumen de cada patín', 'm³', 0.001, 0.1, 0.0005),
     ],
   },

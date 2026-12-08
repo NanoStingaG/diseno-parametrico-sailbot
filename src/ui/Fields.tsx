@@ -15,6 +15,8 @@ export function isNacaSymmetric(d: Design) {
 export function isDisabled(d: Design, path: string) {
   if (path.startsWith('bulb.') && path !== 'bulb.enabled') return !d.bulb.enabled
   if (path.startsWith('hull.')) return !!resolveHullModel(d.hull)
+  if (path === 'ama.targetVolume') return !d.ama.volumeMode
+  if (path === 'ama.B.q2') return d.ama.volumeMode
   if (path.startsWith('keel.kink.') && path !== 'keel.kink.enabled') return !d.keel.kink?.enabled || (path === 'keel.kink.thickness' && d.keel.family === 'custom')
   if (path === 'keel.tipThickness') return d.keel.family === 'custom'
   if (path === 'sail.thickness') return !isNacaSymmetric(d)

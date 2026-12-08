@@ -19,11 +19,12 @@ export function applyFixed(src: Design): Design {
   else d.hull.model = null
   d.ama.symmetric = true
   d.ama.n = 2
-  // patines de sección circular con proa y popa en punta (desde la versión 5)
+  // patines de tubo de sección circular con puntas de proa y popa de 30 cm como máximo (desde la versión 5)
   d.ama.section = 'circle'
+  d.ama.tipLength = Math.min(0.3, d.ama.L / 2, Math.max(0.02, Number.isFinite(d.ama.tipLength) ? (d.ama.tipLength as number) : 0.3))
+  d.ama.B.q2 = Math.max(0.01, Number.isFinite(d.ama.B.q2) ? d.ama.B.q2 : 0.14)
   d.ama.model = null
   d.hull.section = 'superellipse'
-  d.ama.volumeMode = true
   d.rudder.tipChord = d.rudder.rootChord
   // perfil y flecha de quilla y timón: editables desde la versión 4
   for (const f of [d.keel, d.rudder]) {

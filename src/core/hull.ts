@@ -109,19 +109,28 @@ export function makeHull(name: string, shape: HullShape, x0: number, yc: number,
 const CIRCLE_PTS = 16
 
 /**
- * Cuerpo de revolución de eje recto y horizontal: sección circular de diámetro B(x), que va a cero en proa y popa
- * (extremos en punta). El eje queda a la altura del radio máximo sobre zBase, de modo que el punto más bajo del
- * casco (en su sección mayor) está en zBase.
+ * Radio de un tubo de radio R con puntas de longitud Le en ojiva tangente: a una distancia u de la punta,
+ * r = √(ρ² − (Le − u)²) + R − ρ con ρ = (R² + Le²)/(2R). Acaba en punta (r = 0 en u = 0) y empalma con el tubo
+ * sin quiebro (r = R y pendiente nula en u = Le).
+ */
+export function ogiveRadius(u: number, R: number, Le: number): number {
+  if (u <= 0 || R <= 0) return 0
+  if (u >= Le) return R
+  const rho = (R * R + Le * Le) / (2 * R)
+  return Math.max(0, Math.sqrt(Math.max(0, rho * rho - (Le - u) ** 2)) + R - rho)
+}
+
+/**
+ * Patín de tubo: sección circular de diámetro constante B (el de L/2) y puntas de proa y popa en ojiva de longitud
+ * tipLength. El eje es recto y horizontal a la altura del radio, de modo que el fondo del tubo está en zBase.
  */
 function makeCircularHull(name: string, shape: HullShape, x0: number, yc: number, zBase: number): HullBody {
   const L = shape.L
-  const xs = [0, L / 4, L / 2, (3 * L) / 4, L]
-  const q3 = shape.symmetric ? shape.B.q1 : shape.B.q3
-  const Bf = pchip(xs, [0, shape.B.q1, shape.B.q2, q3, 0])
+  const R = Math.max(0, shape.B.q2) / 2
+  const Le = Math.min(L / 2, Math.max(0.001, shape.tipLength ?? 0.3))
   const inside = (xl: number) => xl >= 0 && xl <= L
-  const r = (xl: number) => (inside(xl) ? Math.max(0, Bf(xl)) / 2 : 0)
-  let Rmax = 0
-  for (let i = 0; i <= 200; i++) Rmax = Math.max(Rmax, r((i / 200) * L))
+  const r = (xl: number) => (inside(xl) ? ogiveRadius(Math.min(xl, L - xl), R, Le) : 0)
+  const Rmax = R
   const D = (xl: number) => 2 * r(xl)
   const keel = (xl: number) => Rmax - r(xl)
   return {
@@ -137,16 +146,16 @@ function makeCircularHull(name: string, shape: HullShape, x0: number, yc: number
     Tmax: 2 * Rmax,
     model: null,
     halfBreadth: (xl, zeta) => {
-      const R = r(xl)
+      const Rx = r(xl)
       const z = zeta - Rmax
-      return Math.abs(z) >= R ? 0 : Math.sqrt(R * R - z * z)
+      return Math.abs(z) >= Rx ? 0 : Math.sqrt(Rx * Rx - z * z)
     },
     halfSection: (xl) => {
-      const R = r(xl)
+      const Rx = r(xl)
       const half: number[] = []
       for (let i = 0; i <= CIRCLE_PTS; i++) {
         const a = (i / CIRCLE_PTS) * Math.PI
-        half.push(R * Math.sin(a), R - R * Math.cos(a))
+        half.push(Rx * Math.sin(a), Rx - Rx * Math.cos(a))
       }
       return half
     },

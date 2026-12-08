@@ -78,31 +78,35 @@ describe('casco y orza del modelo 3D', () => {
     expect(d.keel.tipThickness).toBe(0.1)
   })
 
-  it('patines de sección circular con los extremos en punta y el volumen elegido', () => {
+  it('patines de tubo circular con puntas de 30 cm como máximo', () => {
     const d = applyFixed(defaultDesign())
-    const b = buildBoat(d)
-    const a = b.amaStbd
+    const a = buildBoat(d).amaStbd
     expect(d.ama.section).toBe('circle')
-    // volumen objetivo
-    expect(b.amaVolume).toBeCloseTo(d.ama.targetVolume, 4)
-    // sección circular: manga = puntal y semimanga en el eje = radio
-    const xm = a.shape.L / 2
-    const R = a.B(xm) / 2
-    expect(a.D(xm)).toBeCloseTo(2 * R, 12)
-    expect(a.halfBreadth(xm, a.keel(xm) + R)).toBeCloseTo(R, 9)
-    expect(a.keel(xm)).toBeCloseTo(0, 9)
-    // área de la sección = πR²
-    const poly = sectionPolyline(a, xm)
+    const L = a.shape.L
+    const R = d.ama.B.q2 / 2
+    // tubo de diámetro constante fuera de las puntas
+    for (const x of [0.3, 0.5, L / 2, L - 0.3]) expect(a.B(x)).toBeCloseTo(2 * R, 9)
+    // en punta, y sin quiebro al empalmar
+    expect(a.B(0)).toBeLessThan(1e-9)
+    expect(a.B(L)).toBeLessThan(1e-9)
+    expect(a.B(0.29)).toBeGreaterThan(2 * R * 0.99)
+    expect(a.B(0.15)).toBeLessThan(2 * R)
+    // eje recto: el centro de la sección siempre a la altura R
+    for (const x of [0.05, 0.2, L / 2]) expect(a.keel(x) + a.B(x) / 2).toBeCloseTo(R, 9)
+    // sección circular de área πR²
+    const poly = sectionPolyline(a, L / 2)
     let A = 0
     for (let i = 0; i < poly.length / 2; i++) {
       const j = (i + 1) % (poly.length / 2)
       A += poly[2 * i] * poly[2 * j + 1] - poly[2 * j] * poly[2 * i + 1]
     }
     expect(Math.abs(A) / 2).toBeCloseTo(Math.PI * R * R, 3)
-    // en punta: el diámetro va a cero en proa y popa y el eje sigue recto
-    expect(a.B(0)).toBeLessThan(1e-9)
-    expect(a.B(a.shape.L)).toBeLessThan(1e-9)
-    expect(a.keel(a.shape.L * 0.05) + a.B(a.shape.L * 0.05) / 2).toBeCloseTo(R, 9)
+    // las puntas no pasan de 30 cm aunque se pida más
+    const big = applyFixed({ ...defaultDesign(), ama: { ...defaultDesign().ama, tipLength: 0.6 } })
+    expect(big.ama.tipLength).toBe(0.3)
+    // definido por volumen: el diámetro sale del volumen elegido
+    const dv = applyFixed({ ...defaultDesign(), ama: { ...defaultDesign().ama, volumeMode: true, targetVolume: 0.02 } })
+    expect(buildBoat(dv).amaVolume).toBeCloseTo(0.02, 4)
   })
 
   it('casco central y orza pesan como una sola partida; vela en el centro del casco', () => {
