@@ -64,6 +64,66 @@ export function appendageProfile(f: FoilAppendage, n = 60): { x: number; y: numb
   return f.family === 'naca63a' ? naca63A(t, n) : nacaSymmetric(t, n)
 }
 
+/** Sección de una orza a una profundidad bajo la raíz: 1/4 de cuerda, cuerda y espesor relativo. */
+export interface FoilStation {
+  depth: number
+  xqc: number
+  chord: number
+  tc: number
+}
+
+/** La planta tiene quiebro (dos tramos) válido. */
+export function hasKink(f: FoilAppendage): boolean {
+  const k = f.kink
+  return !!k && k.enabled && k.depth > 0.02 * f.span && k.depth < 0.98 * f.span && k.chord > 0
+}
+
+/** Secciones que definen la planta: raíz, quiebro (si lo hay) y punta. */
+export function foilStations(f: FoilAppendage): FoilStation[] {
+  const tan = (deg: number) => Math.tan((deg * Math.PI) / 180)
+  const tcR = f.thickness
+  const tcT = f.family === 'custom' ? f.thickness : (f.tipThickness ?? f.thickness)
+  const st: FoilStation[] = [{ depth: 0, xqc: f.x, chord: f.rootChord, tc: tcR }]
+  if (hasKink(f)) {
+    const k = f.kink!
+    const xk = f.x - k.depth * tan(f.sweep)
+    const tcK = f.family === 'custom' ? f.thickness : Number.isFinite(k.thickness) ? k.thickness : tcR + (k.depth / f.span) * (tcT - tcR)
+    st.push({ depth: k.depth, xqc: xk, chord: k.chord, tc: tcK })
+    st.push({ depth: f.span, xqc: xk - (f.span - k.depth) * tan(k.sweep), chord: f.tipChord, tc: tcT })
+  } else st.push({ depth: f.span, xqc: f.x - f.span * tan(f.sweep), chord: f.tipChord, tc: tcT })
+  return st
+}
+
+/**
+ * Sección a una profundidad: cuerda y 1/4 de cuerda lineales en cada tramo, y espesor absoluto lineal (superficie
+ * reglada entre las secciones), de modo que el espesor relativo no lo es si la cuerda cambia.
+ */
+export function stationAt(st: FoilStation[], depth: number): FoilStation {
+  let i = 0
+  while (i < st.length - 2 && st[i + 1].depth < depth) i++
+  const a = st[i]
+  const b = st[i + 1]
+  const w = Math.min(1, Math.max(0, (depth - a.depth) / Math.max(1e-12, b.depth - a.depth)))
+  const chord = a.chord + w * (b.chord - a.chord)
+  const t = a.tc * a.chord + w * (b.tc * b.chord - a.tc * a.chord)
+  return { depth, xqc: a.xqc + w * (b.xqc - a.xqc), chord, tc: chord > 0 ? t / chord : a.tc }
+}
+
+/** Espesor relativo medio de la orza ponderado con la cuerda (el que dan sus polares). */
+export function effectiveThickness(f: FoilAppendage): number {
+  const st = foilStations(f)
+  if (st.every((s) => Math.abs(s.tc - f.thickness) < 1e-9)) return f.thickness
+  const N = 60
+  let a = 0
+  let b = 0
+  for (let i = 0; i < N; i++) {
+    const s = stationAt(st, ((i + 0.5) / N) * f.span)
+    a += s.tc * s.chord
+    b += s.chord
+  }
+  return b > 0 ? a / b : f.thickness
+}
+
 /** Área (por c²) y perímetro (por c) de la sección de un perfil de cuerda unidad. */
 export function sectionProperties(pts: { x: number; y: number }[]): { area: number; perimeter: number } {
   let a = 0

@@ -38,16 +38,14 @@ export interface FoilLift {
 function foilLift(f: FoilGeom, polar: PolarSet): FoilLift {
   // casco como plano imagen: alargamiento efectivo doble
   const ar = (2 * f.span * f.span) / Math.max(f.area, 1e-9)
-  const xr = f.rootX
-  const xt = f.tipX
   return {
     name: f.name,
     area: f.area,
     ar,
     sweep: f.sweep * DEG,
-    chord: 0.5 * (f.rootChord + f.tipChord),
+    chord: f.meanChord,
     zCP: f.zCP,
-    xCP: xr + 0.42 * (xt - xr),
+    xCP: f.xCP,
     polar,
   }
 }
@@ -204,18 +202,7 @@ export function michellTable(h: HullBody, waterZ: number, rho: number, speeds: n
     const zk = h.zBase + h.keel(xl)
     Tmax = Math.max(Tmax, waterZ - zk)
   }
-  const halfBreadth = (xl: number, depth: number) => {
-    const z = waterZ - depth
-    const zk = h.zBase + h.keel(xl)
-    const zeta = z - zk
-    if (zeta <= 0) return 0
-    const b = h.B(xl) / 2
-    const T = h.T(xl)
-    if (T <= 1e-9 || zeta >= T) return b
-    const w = (T - zeta) / T
-    const n = Math.max(0.5, h.shape.n)
-    return b * Math.pow(Math.max(0, 1 - Math.pow(w, n)), 1 / n)
-  }
+  const halfBreadth = (xl: number, depth: number) => h.halfBreadth(xl, waterZ - depth - h.zBase)
   return michellCore(halfBreadth, L, Tmax, rho, speeds, nt)
 }
 
@@ -390,7 +377,7 @@ export function resistance(
   })
   let app = 0
   for (const f of [boat.keel, boat.rudder]) {
-    const c = 0.5 * (f.rootChord + f.tipChord)
+    const c = f.meanChord
     app += q * f.wetted * cfITTC((V * c) / nu) * foilFormFactor(f.thickness)
   }
   app += liftProfileDrag
