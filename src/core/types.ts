@@ -25,6 +25,11 @@ export interface HullShape {
   /** Simetría proa-popa: si es true, q3 = q1 */
   symmetric: boolean
   /**
+   * Forma de la sección: superelipse bajo la flotación de diseño con costados verticales (por defecto) o círculo
+   * de diámetro B (cuerpo de revolución de eje recto; T y D no se usan).
+   */
+  section?: 'superellipse' | 'circle'
+  /**
    * Forma tomada de un modelo 3D (sólo el casco central): el identificador de un modelo incluido en la
    * herramienta o la tabla de secciones de uno cargado. Si existe, sustituye a B, T, D y n, y fija la eslora.
    */

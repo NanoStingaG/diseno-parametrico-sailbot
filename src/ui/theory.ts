@@ -106,7 +106,9 @@ Antes de cualquier cálculo, la función applyFixed impone los valores que ya no
         h: 'Cascos',
         body: r`Cada casco se define con su eslora $L$ y la manga $B$, el calado $T$ y el puntal $D$ en $L/4$ y $L/2$ (y en $3L/4$ por simetría). En los extremos $B = T = 0$. Entre estaciones se interpola con splines cúbicos monótonos PCHIP (Fritsch y Carlson), que no producen oscilaciones ni valores negativos entre puntos.
 
-La sección bajo la flotación de diseño es una superelipse de semimanga $b = B/2$ y calado $T$: $$\left(\frac{|y|}{b}\right)^{n} + \left(\frac{T - z}{T}\right)^{n} = 1,\qquad n = 2,$$ y por encima de $z = T$ los costados son verticales hasta el puntal $D$. La quilla del casco sube hacia los extremos: $z_{quilla}(x) = T_{max} - T(x)$.`,
+La sección bajo la flotación de diseño es una superelipse de semimanga $b = B/2$ y calado $T$: $$\left(\frac{|y|}{b}\right)^{n} + \left(\frac{T - z}{T}\right)^{n} = 1,\qquad n = 2,$$ y por encima de $z = T$ los costados son verticales hasta el puntal $D$. La quilla del casco sube hacia los extremos: $z_{quilla}(x) = T_{max} - T(x)$.
+
+Los patines son cuerpos de revolución de eje recto: sección circular de diámetro $B(x)$ (PCHIP entre las estaciones, cero en proa y popa, que acaban en punta) con el eje a la altura del radio máximo, $z_{eje} = R_{max}$, de modo que $z_{quilla}(x) = R_{max} - B(x)/2$. El volumen elegido se consigue escalando el diámetro.`,
       },
       {
         h: 'Casco central del modelo 3D',

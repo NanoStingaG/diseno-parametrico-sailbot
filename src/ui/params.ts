@@ -57,11 +57,11 @@ export const GROUPS: Group[] = [
   {
     id: 'ama',
     title: 'Patines',
-    note: 'La forma de los patines se escala con proporciones fijas para dar el volumen elegido con su eslora.',
+    note: 'Patines de sección circular (cuerpo de revolución de eje recto) con proa y popa en punta. El diámetro se escala con proporciones fijas para dar el volumen elegido con su eslora.',
     fields: [
       n('ama.y', 'Distancia de crujía al patín', 'm', 0.2, 2, 0.01),
       n('ama.x', 'Posición longitudinal del centro', 'm', 0, 3, 0.01),
-      n('ama.z', 'Altura de la quilla del patín', 'm', -0.2, 0.4, 0.005, 'Sobre la línea base del casco central; controla cuánto tocan el agua en reposo'),
+      n('ama.z', 'Altura del punto más bajo del patín', 'm', -0.2, 0.4, 0.005, 'Sobre la línea base del casco central; controla cuánto tocan el agua en reposo'),
       n('ama.L', 'Eslora', 'm', 0.3, 3, 0.01),
       n('ama.targetVolume', 'Volumen de cada patín', 'm³', 0.001, 0.1, 0.0005),
     ],

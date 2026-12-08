@@ -52,6 +52,7 @@ export function effectiveStations(s: HullShape) {
 export function makeHull(name: string, shape: HullShape, x0: number, yc: number, zBase: number): HullBody {
   const model = resolveHullModel(shape)
   if (model) return makeModelHull(name, { ...shape, L: model.L }, model, x0, yc, zBase)
+  if (shape.section === 'circle') return makeCircularHull(name, shape, x0, yc, zBase)
   const L = shape.L
   const xs = [0, L / 4, L / 2, (3 * L) / 4, L]
   const st = effectiveStations(shape)
@@ -100,6 +101,53 @@ export function makeHull(name: string, shape: HullShape, x0: number, yc: number,
         half.push(0, 0, b, 0)
       }
       half.push(b, D(xl))
+      return half
+    },
+  }
+}
+
+const CIRCLE_PTS = 16
+
+/**
+ * Cuerpo de revolución de eje recto y horizontal: sección circular de diámetro B(x), que va a cero en proa y popa
+ * (extremos en punta). El eje queda a la altura del radio máximo sobre zBase, de modo que el punto más bajo del
+ * casco (en su sección mayor) está en zBase.
+ */
+function makeCircularHull(name: string, shape: HullShape, x0: number, yc: number, zBase: number): HullBody {
+  const L = shape.L
+  const xs = [0, L / 4, L / 2, (3 * L) / 4, L]
+  const q3 = shape.symmetric ? shape.B.q1 : shape.B.q3
+  const Bf = pchip(xs, [0, shape.B.q1, shape.B.q2, q3, 0])
+  const inside = (xl: number) => xl >= 0 && xl <= L
+  const r = (xl: number) => (inside(xl) ? Math.max(0, Bf(xl)) / 2 : 0)
+  let Rmax = 0
+  for (let i = 0; i <= 200; i++) Rmax = Math.max(Rmax, r((i / 200) * L))
+  const D = (xl: number) => 2 * r(xl)
+  const keel = (xl: number) => Rmax - r(xl)
+  return {
+    name,
+    shape,
+    x0,
+    yc,
+    zBase,
+    B: D,
+    T: D,
+    D,
+    keel,
+    Tmax: 2 * Rmax,
+    model: null,
+    halfBreadth: (xl, zeta) => {
+      const R = r(xl)
+      const z = zeta - Rmax
+      return Math.abs(z) >= R ? 0 : Math.sqrt(R * R - z * z)
+    },
+    halfSection: (xl) => {
+      const R = r(xl)
+      const half: number[] = []
+      for (let i = 0; i <= CIRCLE_PTS; i++) {
+        const a = (i / CIRCLE_PTS) * Math.PI
+        half.push(R * Math.sin(a), R - R * Math.cos(a))
+      }
       return half
     },
   }

@@ -78,6 +78,41 @@ describe('casco y orza del modelo 3D', () => {
     expect(d.keel.tipThickness).toBe(0.1)
   })
 
+  it('patines de sección circular con los extremos en punta y el volumen elegido', () => {
+    const d = applyFixed(defaultDesign())
+    const b = buildBoat(d)
+    const a = b.amaStbd
+    expect(d.ama.section).toBe('circle')
+    // volumen objetivo
+    expect(b.amaVolume).toBeCloseTo(d.ama.targetVolume, 4)
+    // sección circular: manga = puntal y semimanga en el eje = radio
+    const xm = a.shape.L / 2
+    const R = a.B(xm) / 2
+    expect(a.D(xm)).toBeCloseTo(2 * R, 12)
+    expect(a.halfBreadth(xm, a.keel(xm) + R)).toBeCloseTo(R, 9)
+    expect(a.keel(xm)).toBeCloseTo(0, 9)
+    // área de la sección = πR²
+    const poly = sectionPolyline(a, xm)
+    let A = 0
+    for (let i = 0; i < poly.length / 2; i++) {
+      const j = (i + 1) % (poly.length / 2)
+      A += poly[2 * i] * poly[2 * j + 1] - poly[2 * j] * poly[2 * i + 1]
+    }
+    expect(Math.abs(A) / 2).toBeCloseTo(Math.PI * R * R, 3)
+    // en punta: el diámetro va a cero en proa y popa y el eje sigue recto
+    expect(a.B(0)).toBeLessThan(1e-9)
+    expect(a.B(a.shape.L)).toBeLessThan(1e-9)
+    expect(a.keel(a.shape.L * 0.05) + a.B(a.shape.L * 0.05) / 2).toBeCloseTo(R, 9)
+  })
+
+  it('casco central y orza pesan como una sola partida; vela en el centro del casco', () => {
+    const d = defaultDesign()
+    const names = d.mass.items.map((i) => i.name)
+    expect(names).toContain('Casco central y orza')
+    expect(names).not.toContain('Quilla')
+    expect(d.sail.x).toBe(1.175)
+  })
+
   it('importa una malla: casco y orza como piezas aparte, en milímetros', () => {
     // casco caja 2000 × 200 × 200 mm y orza 300 × 20 × 400 mm colgando
     const obj = [box(2000, 200, 200, 0, 0, 100, 0), box(300, 20, 400, 100, 0, -200, 8)].join('\n')

@@ -19,6 +19,10 @@ export function applyFixed(src: Design): Design {
   else d.hull.model = null
   d.ama.symmetric = true
   d.ama.n = 2
+  // patines de sección circular con proa y popa en punta (desde la versión 5)
+  d.ama.section = 'circle'
+  d.ama.model = null
+  d.hull.section = 'superellipse'
   d.ama.volumeMode = true
   d.rudder.tipChord = d.rudder.rootChord
   // perfil y flecha de quilla y timón: editables desde la versión 4
