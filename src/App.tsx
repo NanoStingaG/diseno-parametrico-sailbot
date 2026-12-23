@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { defaultDesign } from './core/defaults'
 import type { Design } from './core/types'
-import { METRICS, type AnalysisView } from './core/view'
+import type { AnalysisView } from './core/view'
 import type { DesignCurves, ProfilePolars, Sensitivity } from './core/studies'
-import { decodeDesign, downloadCsv, downloadJson, encodeDesign, normalizeDesign } from './ui/io'
+import { decodeDesign, downloadJson, encodeDesign, normalizeDesign } from './ui/io'
 import { useWorker, type WorkerMessage } from './ui/useWorker'
 import { MainWindow } from './ui/MainWindow'
 import { CurvesWindow, type TaskProgress } from './ui/CurvesWindow'
@@ -12,6 +12,8 @@ import { ParamsWindow } from './ui/ParamsWindow'
 import { CGWindow } from './ui/CGWindow'
 import { ResolutionWindow } from './ui/ResolutionWindow'
 import { OptimizeWindow, useStudies } from './ui/OptimizeWindow'
+import { ExportDialog } from './ui/ExportDialog'
+import { exportGroups } from './ui/exports'
 import { TheoryWindow } from './ui/TheoryWindow'
 import { GROUPS } from './ui/params'
 import { WarningsButton } from './ui/Results'
@@ -67,6 +69,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState('')
+  const [exporting, setExporting] = useState(false)
   const reqId = useRef(0)
 
   // ---------- análisis principal ----------
@@ -216,21 +219,6 @@ export default function App() {
     }
     r.readAsText(file)
   }
-  const exportCsv = () => {
-    if (!view) return
-    const rows: (string | number)[][] = [['Indicador', 'Valor', 'Unidad']]
-    for (const m of METRICS) rows.push([m.label, Number((view.metrics[m.key] ?? NaN).toFixed(5)), m.unit])
-    rows.push([])
-    rows.push(['Partida', 'Masa (kg)', 'x (m)', 'y (m)', 'z (m)'])
-    for (const it of view.massItems) rows.push([it.name, it.mass, it.x, it.y, it.z])
-    rows.push(['Total y CG', view.mass, view.G.x, view.G.y, view.G.z])
-    rows.push([])
-    const ha = view.heelArms
-    rows.push(['Escora (°)', 'GZ (m)', 'Momento adrizante (N·m)', ...(ha ? ha.cases.map((c) => `Brazo: ${c.label} (m)`) : [])])
-    view.stability.curve.forEach((p, i) => rows.push([p.phi, Number(p.GZ.toFixed(5)), Number(p.RM.toFixed(4)), ...(ha ? ha.cases.map((c) => Number(c.arm[i].toFixed(5))) : [])]))
-    downloadCsv(`${design.name || 'diseno'}_resultados.csv`, rows)
-  }
-
   const curvesStale = !!curves && key !== curvesKey
 
   return (
@@ -252,8 +240,8 @@ export default function App() {
           <button className="btn" onClick={shareLink}>
             Copiar enlace
           </button>
-          <button className="btn" onClick={exportCsv} disabled={!view}>
-            Exportar CSV
+          <button className="btn" onClick={() => setExporting(true)} disabled={!view} aria-haspopup="dialog">
+            Exportar CSV…
           </button>
           <button
             className="btn"
@@ -308,6 +296,17 @@ export default function App() {
         )}
         {win === 'theory' && <TheoryWindow />}
       </main>
+      {exporting && (
+        <ExportDialog
+          groups={exportGroups(view, studies)}
+          designName={design.name}
+          onClose={() => setExporting(false)}
+          onDone={(n) => {
+            setExporting(false)
+            flash(n === 1 ? 'CSV exportado' : `${n} CSV exportados`)
+          }}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   )

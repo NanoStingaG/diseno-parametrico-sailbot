@@ -38,6 +38,10 @@ ventanas, y cada número del panel de resultados explica qué es al pasar el rat
 
 Los valores por defecto son de ejemplo: sustitúyelos por los del barco real.
 
+El botón **Exportar CSV** de la cabecera abre una ventana para elegir qué se exporta: los indicadores, los pesos y la
+curva GZ del diseño actual, y todos los resultados de la ventana de Optimización (base frente a óptimo, todas las
+evaluaciones, polar de velocidades, barrido, mapa y variantes). Sale un CSV por resultado o uno solo con todo.
+
 ## Modelo físico (resumen)
 
 - **Polares 2D**: tabla de XFOIL 6.99 del NACA 0012 (10 Reynolds, Ncrit 9), corregida por espesor para otros

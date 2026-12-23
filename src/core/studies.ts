@@ -368,7 +368,8 @@ export interface OptEval {
 export interface OptProgress {
   evals: number
   maxEvals: number
-  history: { evals: number; best: number; bestSpeed: number; current: number }[]
+  /** una entrada por evaluación, con los valores de las variables y todos los resultados */
+  history: { evals: number; best: number; bestSpeed: number; current: number; values: number[]; eval: OptEval }[]
   best: { values: number[]; eval: OptEval } | null
   base: { values: number[]; eval: OptEval }
 }
@@ -440,9 +441,10 @@ export function optimize(input: Design, s: OptSettings, onProgress?: (p: OptProg
   let best: OptProgress['best'] = null
   const f = (x: number[]) => {
     const e = evaluateDesign(designFrom(input, vars, x), s)
+    const values = toVals(x)
     evals++
-    if (!best || e.score > best.eval.score) best = { values: toVals(x), eval: e }
-    history.push({ evals, best: best.eval.score, bestSpeed: best.eval.speed, current: e.score })
+    if (!best || e.score > best.eval.score) best = { values, eval: e }
+    history.push({ evals, best: best.eval.score, bestSpeed: best.eval.speed, current: e.score, values, eval: e })
     return -e.score
   }
   const x0 = vars.map((v) => {
