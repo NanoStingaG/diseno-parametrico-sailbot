@@ -57,11 +57,14 @@ export function decodeDesign(s: string): Design | null {
   }
 }
 
+/** Nombre del diseño sin los caracteres que no valen en un nombre de fichero. */
+export const fileBase = (name: string) => name.replace(/[^\w\-áéíóúñ ]+/gi, '').trim().replace(/\s+/g, '_') || 'diseno'
+
 export function downloadJson(d: Design) {
   const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `${d.name.replace(/[^\w\-áéíóúñ ]+/gi, '').trim().replace(/\s+/g, '_') || 'diseno'}.json`
+  a.download = `${fileBase(d.name)}.json`
   a.click()
   URL.revokeObjectURL(a.href)
 }
